@@ -238,53 +238,72 @@ describe('2.1.2: a timeout or an error is never cached as a miss', () => {
 	})
 })
 
-describe('SC2: concurrent renders never wait behind a read in flight', () => {
-	it('50 renders that start while the first read hangs (other requests) all finish at once, with nothing and no read', async () => {
+describe('2.1.4: a render that finds another read in flight reads for itself, until CertREV is seen to be slow', () => {
+	it('a render started while another request’s read hangs reads for itself and waits once; after a wait timed out, renders skip at once', async () => {
 		delivery.respond(hang)
-		let firstDone = false
-		const first = renderToHtml(card()).then((html) => {
-			firstDone = true
-			return html
-		})
+		const first = renderToHtml(card())
 		await vi.advanceTimersByTimeAsync(10)
-		const others: string[] = []
-		for (let i = 0; i < 50; i++) {
-			// Each in its own task, as another request's render is.
+		// Another request, before any wait has timed out: its own read and its own bounded wait, never the skipped marker.
+		const concurrent = await timed()
+		expect(concurrent.waited).toBe(CARD_SERVER_WAIT_MS)
+		expect(concurrent.html).not.toContain('data-certrev-skipped=')
+		expect(seedOf(concurrent.html)).toEqual(unreachableRecord)
+		expect(seedOf(await first)).toEqual(unreachableRecord)
+		// The two renders that waited and printed nothing reported it; the skipped ones below report nothing.
+		const reported = warn.mock.calls.length
+		// A wait timed out: CertREV is slow, so renders inside the slow window wait for nothing and send nothing.
+		for (let i = 0; i < 20; i++) {
 			await new Promise<void>((resolve) => setImmediate(resolve))
 			const { html, waited } = await timed()
 			expect(waited).toBe(0)
-			others.push(html)
-		}
-		expect(firstDone).toBe(false)
-		for (const html of others) {
-			expect(chromeRoot(html)).toBeNull()
-			// 2.0.2 (final review R1-2): a skipped render writes no record (it knows nothing of the placement), only its marker.
-			expect(seedOf(html)).toBeNull()
 			expect(html).toContain('data-certrev-skipped=')
 		}
-		// Not failures: nothing reported for the skipped renders.
-		expect(warn).not.toHaveBeenCalled()
-		await vi.advanceTimersByTimeAsync(CARD_SERVER_WAIT_MS)
-		await first
-		// The first render's request and its one retry; none from the 50.
-		expect(delivery.calls).toHaveLength(2)
+		expect(warn).toHaveBeenCalledTimes(reported)
+		// The first render's request and its one retry, and the concurrent render's one read; none from the 20.
+		expect(delivery.calls).toHaveLength(3)
 	})
 
-	it('even when the read in flight then answers: a concurrent render never waited for it, the next one paints', async () => {
+	it('a Hydrogen storefront on Oxygen, 2026-12-03: a read another request abandoned (workerd cancelled it) never leaves a later render card-less', async () => {
+		// The first request's read never settles (its request ended); every later read answers.
+		delivery.respond(inTurn(hang, () => json(deliveryBody(issuer.envelope()))))
+		void renderToHtml(card())
+		await vi.advanceTimersByTimeAsync(10)
+		const later = await timed()
+		expect(later.html).toContain(PAINTED)
+		expect(later.html).not.toContain('data-certrev-skipped=')
+		expect(later.waited).toBe(0)
+		// And the answer it read is cached: the next render paints with no new request.
+		const calls = delivery.calls.length
+		expect((await timed()).html).toContain(PAINTED)
+		expect(delivery.calls).toHaveLength(calls)
+	})
+
+	it('a render started while another read is in flight paints when CertREV answers, never the marker', async () => {
 		delivery.respond(answerAfter(200))
 		const first = timed()
 		await new Promise<void>((resolve) => setImmediate(resolve))
 		const concurrent = await timed()
-		expect(concurrent.waited).toBe(0)
-		expect(chromeRoot(concurrent.html)).toBeNull()
-		const settledFirst = await first
-		expect(settledFirst.html).toContain(PAINTED)
-		expect(settledFirst.waited).toBeLessThanOrEqual(CARD_SERVER_WAIT_MS)
-		expect((await timed()).html).toContain(PAINTED)
-		expect(delivery.calls).toHaveLength(1)
+		expect(concurrent.waited).toBeLessThanOrEqual(200)
+		expect(concurrent.html).toContain(PAINTED)
+		expect(concurrent.html).not.toContain('data-certrev-skipped=')
+		expect((await first).html).toContain(PAINTED)
+		expect(delivery.calls).toHaveLength(2)
 	})
 
-	it('two cards of one placement in one page render: one read, one wait (the second card does not add one)', async () => {
+	it('two cards of one placement in one page render: both paint (the second card reads for itself)', async () => {
+		delivery.respond(answerAfter(200))
+		const page = await timed(
+			<>
+				{card()}
+				{card({ mode: 'sidebar' })}
+			</>,
+		)
+		expect(page.html.split(PAINTED).length - 1).toBeGreaterThanOrEqual(2)
+		expect(page.html).not.toContain('data-certrev-skipped=')
+		expect(page.waited).toBeLessThanOrEqual(200)
+	})
+
+	it('two cards of one placement under a hanging CertREV: one bounded wait for the page, nothing painted, no marker', async () => {
 		delivery.respond(hang)
 		const page = await timed(
 			<>
@@ -293,12 +312,14 @@ describe('SC2: concurrent renders never wait behind a read in flight', () => {
 			</>,
 		)
 		expect(page.waited).toBe(CARD_SERVER_WAIT_MS)
-		expect(page.html).toContain('data-certrev-skipped=')
-		expect(delivery.calls).toHaveLength(2)
+		expect(chromeRoot(page.html)).toBeNull()
+		expect(page.html).not.toContain('data-certrev-skipped=')
+		// The first card's request and retry, the second card's one read.
+		expect(delivery.calls).toHaveLength(3)
 	})
 })
 
-describe('final review R1-1: independent renders started in the same task never wait on each other', () => {
+describe('final review R1-1, as 2.1.4 keeps it: independent renders started in the same task never wait on each other', () => {
 	/** `renderToReadableStream` from React's web build: it renders synchronously inside the call (no task boundary). */
 	async function readableHtml(element: ReturnType<typeof card>): Promise<string> {
 		const stream = await renderToReadableStream(element)
@@ -309,7 +330,7 @@ describe('final review R1-1: independent renders started in the same task never 
 	it.each<[string, (element: ReturnType<typeof card>) => Promise<string>]>([
 		['renderToPipeableStream', renderToHtml],
 		['renderToReadableStream (web build)', readableHtml],
-	])('%s: two roots started back to back, no await between: the second finishes at once, the first waits', async (_api, render) => {
+	])('%s: two roots started back to back, no await between: neither waits on the other’s read; each reads and waits once', async (_api, render) => {
 		delivery.respond(hang)
 		let firstDone = false
 		let secondDone = false
@@ -322,14 +343,17 @@ describe('final review R1-1: independent renders started in the same task never 
 			return html
 		})
 		await settleIo()
-		expect(secondDone).toBe(true)
 		expect(firstDone).toBe(false)
-		expect(await second).toContain('data-certrev-skipped=')
+		expect(secondDone).toBe(false)
 		await vi.advanceTimersByTimeAsync(CARD_SERVER_WAIT_MS)
 		await settleIo()
 		expect(firstDone).toBe(true)
+		expect(secondDone).toBe(true)
 		expect(seedOf(await first)).toEqual(unreachableRecord)
-		expect(delivery.calls).toHaveLength(2)
+		expect(seedOf(await second)).toEqual(unreachableRecord)
+		expect(await second).not.toContain('data-certrev-skipped=')
+		// The first root's request and its retry, the second root's own read.
+		expect(delivery.calls).toHaveLength(3)
 	})
 })
 

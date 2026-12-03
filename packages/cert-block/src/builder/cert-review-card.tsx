@@ -30,6 +30,7 @@ import {
 	deliveryBackingOff,
 	deliveryLoading,
 	getVerifiedDelivery,
+	getVerifiedDeliveryOwnRead,
 	lastGoodDelivery,
 	parseDesignPin,
 	readVerifiedDelivery,
@@ -234,13 +235,38 @@ function takeHandOff(cache: object, key: string, now: number): VerifiedDelivery 
 }
 
 /**
+ * 2.1.4: when a server wait on a placement last timed out, per runtime cache. Inside `SLOW_WINDOW_MS` of it CertREV is
+ * taken to be slow or down; past it, a render that finds another read running reads for itself again.
+ */
+const slowSinceByCache = new WeakMap<object, Map<string, number>>()
+/** The read's own deadline (`CARD_DELIVERY_TIMEOUT_MS`): a slow read either answered or gave up by then. */
+const SLOW_WINDOW_MS = 8_000
+
+function markSlow(cache: object, key: string, now: number): void {
+	let slow = slowSinceByCache.get(cache)
+	if (!slow) {
+		slow = new Map()
+		slowSinceByCache.set(cache, slow)
+	}
+	slow.set(key, now)
+}
+
+function slowRecently(cache: object, key: string, now: number): boolean {
+	const since = slowSinceByCache.get(cache)?.get(key)
+	return since !== undefined && now - since < SLOW_WINDOW_MS
+}
+
+/**
  * The server's read, 2.1.2. Past the stale window (`readVerifiedDelivery` answered nothing):
  *  - a placement with a last good card (`lastGoodDelivery`) paints it AT ONCE while another read of it runs or its
  *    refresh backoff lasts; otherwise this render reads, waits up to `waitMs`, and paints the answer, or the last good
  *    card if the read did not reach CertREV in time. A definitive no (revoked, not found) paints nothing.
- *  - a placement with no card: a read already running that this render did not start is not waited on (`'skipped'`, as
- *    2.0.2; under workerd a render must not wait on another request's I/O); else this render reads (with its retry) and
- *    waits up to `waitMs`. Past it, nothing, and the read runs on. No failure is remembered: the next render reads again.
+ *  - a placement with no card: this render reads (with its retry) and waits up to `waitMs`. Past it, nothing, and the
+ *    read runs on. No failure is remembered: the next render reads again. A read already running that this render did
+ *    not start is never waited on (under workerd a render must not wait on another request's I/O): 2.1.4 starts its own
+ *    read beside it (`getVerifiedDeliveryOwnRead`), where 2.0.2 to 2.1.3 printed the `'skipped'` marker and no card. It
+ *    still prints the marker while a wait on the placement timed out within `SLOW_WINDOW_MS` (CertREV is slow, so
+ *    another read would only add a wait).
  */
 function suspendOnServer(
 	key: string,
@@ -251,10 +277,21 @@ function suspendOnServer(
 	const cache = read.cache ?? inflightReadsByCache
 	const last = lastGoodDelivery(read)
 	if (last && (deliveryLoading(read) || deliveryBackingOff(read))) return last
-	if (deliveryLoading(read)) return 'skipped'
-	return suspendOn(cache, key, () => {
+	// 2.1.4: a read of the placement already running that this render did not start (another request's, a background
+	// refresh, or a second card of the placement on the same page) is still never waited on, and no longer skipped: this
+	// render starts its own read, unjoined, and waits for it as for any cold read. Through 2.1.3 it printed the hidden
+	// `data-certrev-skipped` marker and no card, so a crawler reading that response's HTML got no card (a Hydrogen
+	// storefront on Oxygen, 2026-12-03: about one response in three on a busy storefront). Its own wait slot keeps its
+	// answer apart from the running read's.
+	const own = deliveryLoading(read)
+	// A wait on this placement timed out in this process moments ago: CertREV is slow or down, not a read abandoned.
+	// Then, as through 2.1.3, a render does not pile another wait and request on it (an outage costs a page one wait per
+	// placement per `SLOW_WINDOW_MS`, not one per render).
+	if (own && slowRecently(cache, key, now())) return 'skipped'
+	const slot = own ? `${key}|own` : key
+	return suspendOn(cache, slot, () => {
 		const fallback = () => lastGoodDelivery(read) ?? unreachableDelivery()
-		const loaded = getVerifiedDelivery(read)
+		const loaded = own ? getVerifiedDeliveryOwnRead(read) : getVerifiedDelivery(read)
 		return new Promise<VerifiedDelivery>((resolve) => {
 			let done = false
 			let timer: ReturnType<typeof setTimeout> | undefined
@@ -262,11 +299,14 @@ function suspendOnServer(
 				if (done) return
 				done = true
 				if (timer !== undefined) clearTimeout(timer)
-				handOff(cache, key, value, now())
+				handOff(cache, slot, value, now())
 				resolve(value)
 			}
 			if (waitMs !== undefined && Number.isFinite(waitMs) && waitMs > 0) {
-				timer = setTimeout(() => settle(fallback()), waitMs)
+				timer = setTimeout(() => {
+					markSlow(cache, key, now())
+					settle(fallback())
+				}, waitMs)
 			}
 			loaded.then(
 				(value) => settle(value.unreachable ? (lastGoodDelivery(read) ?? value) : value),
@@ -930,6 +970,7 @@ function readAndPaint(
 		: `${props.baseUrl}|${props.externalId}`
 	const settled =
 		takeHandOff(rt.cache, key, rt.now()) ??
+		takeHandOff(rt.cache, `${key}|own`, rt.now()) ??
 		readVerifiedDelivery(read) ??
 		(inBrowser
 			? suspendOn(rt.cache, key, () => getVerifiedDelivery(read))
