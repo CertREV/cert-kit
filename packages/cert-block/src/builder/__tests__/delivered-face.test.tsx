@@ -173,7 +173,7 @@ describe('the matching delivery paints the delivered face', () => {
 		expect(html).toBe(deliveredOutput(CLIENT.seedsWithFace.legacy))
 	})
 
-	it('two cards on one page share one read and one hash', async () => {
+	it('2.1.4: two cards on one page both print on the cold render (the second reads for itself); warm, the same bytes with no read', async () => {
 		const digest = vi.spyOn(globalThis.crypto.subtle, 'digest')
 		try {
 			const page = (
@@ -182,16 +182,17 @@ describe('the matching delivery paints the delivered face', () => {
 					{card({ mode: 'sidebar' })}
 				</>
 			)
-			// 2.0.2 (final review R1-1): on the cold read the second card does not wait behind the first's read; warm, both print.
+			// 2.1.4: on the cold read the second card reads for itself (2.0.2 to 2.1.3: the skipped marker); both print.
 			const cold = await renderToHtml(page)
-			expect(cold.split('data-certrev-face="delivered"').length - 1).toBe(1)
-			expect(cold).toContain('data-certrev-skipped=')
+			expect(cold.split('data-certrev-face="delivered"').length - 1).toBe(2)
+			expect(cold).not.toContain('data-certrev-skipped=')
 			const html = await renderToHtml(page)
-			expect(html.split('data-certrev-face="delivered"').length - 1).toBe(2)
+			expect(html).toBe(cold)
 			expect(await renderToHtml(page)).toBe(html)
-			expect(delivery.calls).toHaveLength(1)
-			// One digest per half, for the one face, across both cards and both renders.
-			expect(digest).toHaveBeenCalledTimes(2)
+			// The first card's read and the second card's own read, both cold; no read after.
+			expect(delivery.calls).toHaveLength(2)
+			// One digest per half per read (each read hashes the face it received); none on the warm renders.
+			expect(digest).toHaveBeenCalledTimes(4)
 		} finally {
 			digest.mockRestore()
 		}
@@ -271,10 +272,11 @@ describe("every other delivery renders 1.2.1's output, byte for byte, seed inclu
 				{card({ part: 'memo' })}
 			</>
 		)
-		// 2.0.2 (final review R1-1): the cold render's memo block prints the skipped marker; the warm render, both blocks.
-		expect(await renderToHtml(pair)).toContain('data-certrev-skipped=')
-		const html = await renderToHtml(pair)
-		expect(html).toBe(golden121('legacy.partHeader') + golden121('legacy.partMemo'))
+		// 2.1.4: the cold render's memo block reads for itself (2.0.2 to 2.1.3: the skipped marker), so the cold render is
+		// already the golden pair, as the warm render is.
+		const golden = golden121('legacy.partHeader') + golden121('legacy.partMemo')
+		expect(await renderToHtml(pair)).toBe(golden)
+		expect(await renderToHtml(pair)).toBe(golden)
 	})
 })
 

@@ -5,6 +5,10 @@
  * a marker naming its instance and no record. Hydration keeps the first card's verified seed for the placement, hydrates
  * the skipped card as its marker (no mismatch, no recoverable error), and right after paints it from that seed, with no
  * browser read.
+ *
+ * 2.1.4: such a card reads for itself and paints on the server (R1-2 below). A server still prints the marker while a
+ * wait on the placement ran out in the last 8 s (CertREV slow or down), and 2.0.2 to 2.1.3 servers print it, so its
+ * hydration (R2-1 below) is still covered, with the marker made the 2.1.4 way.
  */
 
 import { Writable } from 'node:stream'
@@ -13,7 +17,7 @@ import { hydrateRoot } from 'react-dom/client'
 import { renderToPipeableStream } from 'react-dom/server'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest'
 import { CertReviewCard, type CertReviewCardProps, SKIPPED_ATTRIBUTE } from '../cert-review-card.js'
-import { setCardDeliveryRuntimeForTests } from '../delivery-runtime.js'
+import { cardDeliveryRuntime, setCardDeliveryRuntimeForTests } from '../delivery-runtime.js'
 import { forgetPageSeedsForTests } from '../ssr-seed.js'
 import {
 	deliveryBody,
@@ -74,7 +78,7 @@ const page = () => (
 	</div>
 )
 
-it('R1-2: a delayed sibling is skipped on the server, hydrates as its marker, and then paints from the first card’s seed', async () => {
+it('R1-2, 2.1.4: a delayed sibling reads for itself on the server and paints; both cards hydrate in place with no browser read', async () => {
 	delayed = { done: false }
 	const issuer = makeIssuer()
 	// The read takes 200 ms; the sibling's boundary resolves at 50 ms, while it runs.
@@ -88,10 +92,10 @@ it('R1-2: a delayed sibling is skipped on the server, hydrates as its marker, an
 	})
 	const html = await renderToHtml(page())
 	restore()
-	expect(server.calls).toHaveLength(1)
-	expect(html.split('<div data-certrev-cert-chrome').length - 1).toBe(1)
-	expect(html).toContain(`${SKIPPED_ATTRIBUTE}=`)
-	// The skipped sibling is not a failure: nothing reported.
+	// The first card's read, and the sibling's own (2.0.2 to 2.1.3: the sibling printed the skipped marker and read nothing).
+	expect(server.calls).toHaveLength(2)
+	expect(html.split('<div data-certrev-cert-chrome').length - 1).toBe(2)
+	expect(html).not.toContain(`${SKIPPED_ATTRIBUTE}=`)
 	expect(warn).not.toHaveBeenCalled()
 
 	// The browser: every read refused (as a strict storefront CSP refuses it), counted.
@@ -108,7 +112,7 @@ it('R1-2: a delayed sibling is skipped on the server, hydrates as its marker, an
 	const container = document.createElement('div')
 	container.innerHTML = html
 	document.body.appendChild(container)
-	const firstCard = container.querySelector('[data-certrev-cert-chrome]')
+	const [firstCard, sibling] = Array.from(container.querySelectorAll('[data-certrev-cert-chrome]'))
 	const recoverable: unknown[] = []
 	const consoleError = vi.spyOn(console, 'error').mockImplementation(() => {})
 	try {
@@ -125,9 +129,8 @@ it('R1-2: a delayed sibling is skipped on the server, hydrates as its marker, an
 		consoleError.mockRestore()
 	}
 	expect(recoverable).toEqual([])
-	// The first card hydrated in place; the sibling now paints the same verified card; nothing was read.
-	expect(container.querySelector('[data-certrev-cert-chrome]')).toBe(firstCard)
-	expect(container.querySelectorAll('[data-certrev-cert-chrome]')).toHaveLength(2)
+	// Both cards hydrated in place (the same elements the server printed); nothing was read.
+	expect(Array.from(container.querySelectorAll('[data-certrev-cert-chrome]'))).toEqual([firstCard, sibling])
 	expect(container.querySelector(`[${SKIPPED_ATTRIBUTE}]`)).toBeNull()
 	expect(calls).toEqual([])
 })
@@ -164,7 +167,8 @@ it("R2-1: a skipped block that hydrates before the first block's seed streams in
 			() => new Promise<Response>((resolve) => setTimeout(() => resolve(json(deliveryBody(issuer.envelope()))), 200)),
 		)
 		// The header block's card streams (its own boundary); the memo block, rendered while that read runs, is skipped
-		// and goes out in the shell.
+		// and goes out in the shell. 2.1.4 skips it only while a wait on the placement ran out in the last 8 s, so a first
+		// render's wait (1,500 ms) runs out on a slow CertREV (a 503 after 1,600 ms, and its retry sent at 700 ms) first.
 		const page2 = () => (
 			<div>
 				<Suspense fallback={null}>{card({ part: 'header' })}</Suspense>
@@ -172,11 +176,26 @@ it("R2-1: a skipped block that hydrates before the first block's seed streams in
 				{card({ part: 'memo' })}
 			</div>
 		)
+		const slow = scriptedDelivery(
+			() => new Promise<Response>((resolve) => setTimeout(() => resolve(json({ error: 'unavailable' }, 503)), 1_600)),
+		)
+		let fetchImpl = slow.fetch
+		// A clock that moves (from T0), so the timed-out render's answer, handed to its own re-render, expires as in production.
+		const started = Date.now()
 		restore = setCardDeliveryRuntimeForTests({
 			resolveKid: issuer.resolveKid,
-			fetchImpl: () => server.fetch,
-			now: () => T0,
+			fetchImpl: () => fetchImpl,
+			now: () => T0 + (Date.now() - started),
 		})
+		const timedOut = await renderToHtml(card())
+		expect(timedOut).not.toContain('data-certrev-cert-chrome')
+		// Its two requests end (at about 1,600 and 2,300 ms); the 8 s window from its timed-out wait lasts.
+		await new Promise((r) => setTimeout(r, 1_200))
+		expect(slow.calls).toHaveLength(2)
+		// Under jsdom the card's cache keeps a 503 as a 5 s negative entry (2.0.1's browser cache); drop it, as its expiry
+		// would, so the page's header block reads. The window is the render's, not the cache entry's, and it lasts.
+		cardDeliveryRuntime().cache.clear()
+		fetchImpl = server.fetch
 		const { shell, rest } = await streamed(page2())
 		restore()
 		expect(shell).toContain(`${SKIPPED_ATTRIBUTE}=`)

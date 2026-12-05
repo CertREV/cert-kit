@@ -672,20 +672,20 @@ describe('with the delivery marker: the envelope face', () => {
 			expect(delivery.calls).toHaveLength(3)
 		})
 
-		it('two cards on one page share one read (2.0.2: on the cold read the second does not wait for it)', async () => {
+		it('two cards on one page both paint on the cold read (2.1.4: the second reads for itself; 2.0.2 to 2.1.3 skipped it)', async () => {
 			const page = (
 				<>
 					{card()}
 					{card({ mode: 'sidebar' })}
 				</>
 			)
-			// 2.0.2 (final review R1-1): the cold render's second card prints the skipped marker instead of waiting.
 			const cold = await renderToHtml(page)
-			expect(cold.split('<div data-certrev-cert-chrome').length - 1).toBe(1)
-			expect(cold).toContain('data-certrev-skipped=')
+			expect(cold.split('<div data-certrev-cert-chrome').length - 1).toBe(2)
+			expect(cold).not.toContain('data-certrev-skipped=')
 			const html = await renderToHtml(page)
-			expect(html.split('<div data-certrev-cert-chrome').length - 1).toBe(2)
-			expect(delivery.calls).toHaveLength(1)
+			expect(html).toBe(cold)
+			// The first card's read and the second card's own read, both cold; the warm render reads nothing.
+			expect(delivery.calls).toHaveLength(2)
 		})
 	})
 })
