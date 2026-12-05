@@ -75,11 +75,49 @@ async function timed(element = card(), limitMs = 20_000): Promise<{ html: string
 	return { html: html as string, waited }
 }
 
-/** Let real async work (WebCrypto, the render stream) run with no fake time passing. */
+/**
+ * WebCrypto calls still running (signature checks, digests). They run on real threads, not on the fake clock, so a slow
+ * host can still be computing one when `timed` would count the next fake millisecond: a render that needed no more fake
+ * time then measured 1 to 4 ms over its exact wait (CI, 2026-11-26 and 2026-12-05). `settleIo` waits for them.
+ */
+let cryptoPending = 0
+const CRYPTO_SETTLE_LIMIT_MS = 5_000
+
+function countCryptoCalls(): () => void {
+	const subtle = globalThis.crypto.subtle
+	const spies = (['digest', 'importKey', 'verify'] as const).map((name) => {
+		const original = subtle[name].bind(subtle) as (...args: unknown[]) => Promise<unknown>
+		return vi.spyOn(subtle, name).mockImplementation(((...args: unknown[]) => {
+			cryptoPending += 1
+			return original(...args).finally(() => {
+				cryptoPending -= 1
+			})
+		}) as never)
+	})
+	return () => {
+		for (const spy of spies) spy.mockRestore()
+		cryptoPending = 0
+	}
+}
+
+/**
+ * Let real async work (WebCrypto, the render stream) run with no fake time passing: 50 turns of the event loop, and
+ * again until no WebCrypto call is running (each one's continuation may start another), up to a real-time limit.
+ */
 async function settleIo() {
-	for (let i = 0; i < 50; i++) {
-		await vi.advanceTimersByTimeAsync(0)
-		await new Promise<void>((resolve) => setImmediate(resolve))
+	const turns = async () => {
+		for (let i = 0; i < 50; i++) {
+			await vi.advanceTimersByTimeAsync(0)
+			await new Promise<void>((resolve) => setImmediate(resolve))
+		}
+	}
+	await turns()
+	const until = performance.now() + CRYPTO_SETTLE_LIMIT_MS
+	while (cryptoPending > 0 && performance.now() < until) {
+		while (cryptoPending > 0 && performance.now() < until) {
+			await new Promise<void>((resolve) => setImmediate(resolve))
+		}
+		await turns()
 	}
 }
 
@@ -96,7 +134,10 @@ const unreachableRecord = {
 	reason: 'delivery_unreachable',
 }
 
+let restoreCrypto: () => void
+
 beforeEach(() => {
+	restoreCrypto = countCryptoCalls()
 	vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout', 'Date'], now: T0 })
 	warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 	issuer = makeIssuer()
@@ -112,6 +153,7 @@ beforeEach(() => {
 
 afterEach(() => {
 	restore()
+	restoreCrypto()
 	warn.mockRestore()
 	vi.useRealTimers()
 })
