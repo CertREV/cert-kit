@@ -177,15 +177,17 @@ describe('a contract-1 placement prints the server’s document, byte for byte',
 				</ol>
 			</div>
 		)
-		// 2.0.2 (final review R1-1): on the placement's cold read the memo block does not wait behind the header block's read
-		// (it prints the skipped marker and fills in from the seed after hydration); the warm render prints both blocks.
+		// 2.1.4: on the placement's cold read the memo block reads for itself (2.0.2 to 2.1.3 printed the skipped marker
+		// there), so the cold render already prints both blocks, byte for byte what the warm render prints.
 		const cold = await serve(contractBody(issuer, { ...fixture, card, doc } as ContractFixture), page)
-		expect(cold.match(/data-certrev-cert-chrome=""/g)?.length).toBe(1)
-		expect(cold).toContain('data-certrev-skipped=')
+		expect(cold.match(/data-certrev-cert-chrome=""/g)?.length).toBe(2)
+		expect(cold).not.toContain('data-certrev-skipped=')
 		// 2.1.1: the server's HTML carries no runtime tag (the browser loads it: `contract-card-client.test.tsx`).
 		expect(cold).not.toMatch(/<script[^>]*\ssrc=/)
 		const html = await renderToHtml(page)
-		expect(delivery.calls).toHaveLength(1)
+		expect(html).toBe(cold)
+		// The header block's read and the memo block's own read, both on the cold render; the warm render reads nothing.
+		expect(delivery.calls).toHaveLength(2)
 		// Counted in the printed markup (the seeds hold the document escaped, never as tags).
 		const count = (re: RegExp) => html.match(re)?.length ?? 0
 		expect(count(/<style data-certrev-card-head>/g)).toBe(1)

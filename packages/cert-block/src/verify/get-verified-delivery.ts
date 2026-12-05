@@ -449,6 +449,25 @@ export async function getVerifiedDelivery(opts: GetVerifiedDeliveryOptions): Pro
 }
 
 /**
+ * 2.1.4: a read one server render starts and owns, never joined with another render's: under workerd a render must not
+ * wait on another request's I/O (2.0.2), so a render that found another read of the placement running reads for itself
+ * instead of painting nothing. A settled answer that is not transient is cached, unless a fresh entry landed while it ran
+ * (a later read's answer, which may be a revocation, is never overwritten). Never throws.
+ */
+export async function getVerifiedDeliveryOwnRead(opts: GetVerifiedDeliveryOptions): Promise<VerifiedDelivery> {
+	const cache = opts.cache ?? sharedDeliveryCache
+	const key = deliveryCacheKey(opts)
+	// One attempt, no hedged retry: the read already running beside it is that render's second chance, and a burst of
+	// renders during an outage must not double its requests.
+	const value = await loadDelivery(opts)
+	if (!isUnreachable(value) && cache.peek(key) === undefined) {
+		const negative = value.kind === 'suppressed'
+		cache.set(key, value, negative, negative ? undefined : opts.ttlMs)
+	}
+	return settleDelivery(value, opts.context)
+}
+
+/**
  * 1.2.0, the synchronous read a render uses: the settled answer for a fresh cached read; or, inside the cache's
  * stale window, the stale read's answer at once while ONE background refresh (the same fetch `getVerifiedDelivery`
  * makes) replaces it; else `undefined`, and the caller awaits `getVerifiedDelivery`. The verdict is still settled

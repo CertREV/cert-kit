@@ -123,7 +123,9 @@ describe('SC2 over a real socket: CertREV accepts and never answers', () => {
 		expect(requests).toBe(2)
 	})
 
-	it('20 renders that arrive while the first read hangs each return at once, and send no request', async () => {
+	it('2.1.4: 20 renders that arrive while the first read hangs, before any wait ran out, wait (at most the deadline) on an own read beside it, never return at once', async () => {
+		// (2.0.2 to 2.1.3: each returned at once with the skipped marker and sent nothing. Once a wait has run out, renders
+		// still return at once with no request: the test above.)
 		const first = timedRender('hang-b')
 		await new Promise((resolve) => setTimeout(resolve, 20))
 		const concurrent: Promise<{ html: string; ms: number }>[] = []
@@ -132,11 +134,18 @@ describe('SC2 over a real socket: CertREV accepts and never answers', () => {
 			concurrent.push(timedRender('hang-b'))
 		}
 		for (const { html, ms } of await Promise.all(concurrent)) {
+			// No card (CertREV never answers). Each waited its own read's deadline: none returned at once, as 2.1.3's did.
+			// (What the empty slot holds after the wait, the unreachable record or the skipped marker, is not asserted here:
+			// with 21 waits running out together, a render that re-runs after another took its answer finds the 8 s window.)
+			// (A render can be handed an earlier wait's answer, so the lower bound is "it waited", not the full deadline.)
 			expect(chromeRoot(html)).toBeNull()
-			expect(ms).toBeLessThan(ONCE_MS)
+			expect(ms).toBeGreaterThan(ONCE_MS)
+			expect(ms).toBeLessThanOrEqual(CARD_SERVER_WAIT_MS + SLACK_MS)
 		}
 		expect((await first).ms).toBeLessThanOrEqual(CARD_SERVER_WAIT_MS + SLACK_MS)
-		expect(requests).toBe(2)
+		// The first render's request and its retry, and one own read (no retry) for the 20: renders of a placement in one
+		// process share the one own read in flight (its `|own` wait slot), as 2.1.4 is written.
+		expect(requests).toBe(3)
 	})
 
 	it('a warm card never waits: CertREV starts hanging after the card is cached, and every render paints at once', async () => {

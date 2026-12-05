@@ -5,6 +5,27 @@ change the rendered cert output and never break a compiling integration** (regis
 exports, types). Anything that would alter what a visitor sees, or require integration changes,
 is announced loudly here first.
 
+## 2.1.4 · 2026-12-03
+
+**A server render never leaves the card out of its HTML because another render's read is running.** A drop-in on
+2.1.3: same package, registration and inputs, same exports, types and Content-Security-Policy sources, and a card that
+paints prints exactly 2.1.3's bytes.
+
+- **Why.** Since 2.0.2 a server render with no cached card that found a read of its placement already running (another
+  request's, a second card of the placement on the same page, or a read the runtime abandoned when the request that
+  started it ended, which workerd does) printed only the hidden `data-certrev-skipped` marker, and the browser painted
+  the card later. Crawlers run no JavaScript, so they got a page with the certification graph and no card. On a busy
+  Hydrogen storefront on Oxygen (many short-lived isolates) that was about one response in three for GPTBot, ClaudeBot
+  and PerplexityBot (2026-12-03, 10 reads per agent per page), and an abandoned read kept every render of its isolate
+  card-less for up to 10.7 s.
+- **Now.** Such a render starts its own read (one attempt, never joined with the running one, so no request ever
+  waits on another request's I/O) and waits for it within `CARD_SERVER_WAIT_MS` like any cold read. A verified answer
+  is cached as any read's is, unless a fresher entry landed meanwhile.
+- **Outage cost kept.** While a server wait on the placement timed out within the last 8 s (CertREV slow or down), a
+  render still prints the marker at once and sends nothing, as 2.1.3 did: an outage costs one bounded wait per
+  placement per window, not one per render.
+- **Hydration unchanged.** Pages rendered by 2.0.2 to 2.1.3 servers that carry the marker hydrate exactly as before.
+
 ## 2.1.3 · 2026-11-26
 
 **Publication hygiene only: no change to anything a card prints or does.** A drop-in on 2.1.2: same package, same
