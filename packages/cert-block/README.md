@@ -459,7 +459,7 @@ the `delivery` marker (an options-only block) never reads the envelope, so it st
   (`src/reader/logo-assets.generated.ts`, from the portal by `pnpm refresh:reader`; sha256 `3c819f65...2d07` and
   `da906f44...3c3e`). It is a `data:` URI as before, so a host's `img-src` needs nothing new, and the face
   still loads no image of its own. The scope line's cue separator is followed by an empty `<!-- -->`
-  (`<em>Compensated expert</em> · <!-- -->Independent editorial review ...`), as the demo's React render leaves
+  (`<em>Compensated expert</em> · <!-- -->Editorial review ...`), as the demo's React render leaves
   it, so the separator and the sentence are two text nodes.
 - **Modal and links.** The profile and certificate links carry `data-certrev-modal-open` (the profile's
   with `="expert"`), as in the Liquid face; the card only emits the hooks, and the host loads the modal
@@ -1026,7 +1026,7 @@ published at `@certrev/cert-block/fixtures`).
 
 ## Version
 
-`3.0.1`: see [CHANGELOG.md](./CHANGELOG.md) for the release history and the semver contract
+`4.0.0`: see [CHANGELOG.md](./CHANGELOG.md) for the release history and the semver contract
 (patch/minor never change the rendered cert output or break a compiling integration). Publishes
 **publicly** to npm as `@certrev/cert-block` (`publishConfig.access: public`) via GitHub Actions
 trusted publishing (OIDC); the internal `@certrev` GitHub-Packages channel mirrors it.

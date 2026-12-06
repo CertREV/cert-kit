@@ -18,6 +18,12 @@ import { FTC_DISCLOSURE_LINE, FTC_DISCLOSURE_LINE_TEXT_ONLY } from "./ftc-disclo
 
 /** The compensation cue (guide "line A"), byte-verbatim from portal `COMPENSATED_EXPERT_CUE`. */
 export const COMPENSATED_EXPERT_CUE = "Compensated expert";
+/**
+ * The reviewer label of a pro bono (volunteer) review, in the slot where a compensated review prints
+ * `COMPENSATED_EXPERT_CUE` (signed `expert.compensationCue` null or absent). Neutral words, never a payment claim.
+ * Mirrors portal `PRO_BONO_REVIEWER_LABEL`.
+ */
+export const PRO_BONO_REVIEWER_LABEL = "Expert reviewer";
 
 /** The FTC scope disclaimer, re-exported from the FTC SoT (portal `CERT_SCOPE_LINE = FTC_DISCLOSURE_LINE`). */
 export const CERT_SCOPE_LINE = FTC_DISCLOSURE_LINE;

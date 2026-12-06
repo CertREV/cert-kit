@@ -23,6 +23,7 @@ import {
 	type CertBlockMode,
 	COMPENSATED_EXPERT_CUE,
 	CREDENTIAL_VERIFIED_ATTRIBUTION,
+	PRO_BONO_REVIEWER_LABEL,
 	RENDER_BLOCK_FONT_STACKS,
 	type ResolvedBlockTheme,
 	renderCertBlock,
@@ -230,7 +231,7 @@ describe('theming', () => {
 		expect(html).toContain(`--cr-bf:var(--bf,${RENDER_BLOCK_FONT_STACKS.sans})`)
 		expect(html).not.toContain(';--bf:')
 		expect(html).toContain('--surface:#ffffff')
-		expect(html).toContain('data-certrev-strings-version="2026-07"')
+		expect(html).toContain('data-certrev-strings-version="2026-12"')
 	})
 
 	it('themed: the resolved tokens reach the root as CSS vars', () => {
@@ -342,7 +343,7 @@ describe('v2 brand-ink theming — barInk + inkColor (portal parity)', () => {
 		expect(html).toContain('text-transform:uppercase;color:var(--navy-55);"><span>Certified') // certified date + cue row
 		// and the legal text never carries a --cr-ink token
 		expect(html).not.toMatch(/--cr-ink[^;]*;[^"]*">Credential verified by CertREV/)
-		expect(html).not.toMatch(/--cr-ink[^;]*;[^"]*">Independent editorial review/)
+		expect(html).not.toMatch(/--cr-ink[^;]*;[^"]*">Editorial review/)
 	})
 
 	it('barInk themes the pill (floating) — portal parity: the pill follows the BAR, not the accent', () => {
@@ -496,7 +497,7 @@ describe('WS-B: strict placedFields — a minimal face renders only what it plac
 		expect(html).not.toContain(CREDENTIAL_VERIFIED_ATTRIBUTION)
 		expect(visibleText(html)).not.toContain(COMPENSATED_EXPERT_CUE)
 		// the custom face still carries the strict markers
-		expect(html).toContain('data-certrev-strings-version="2026-07"')
+		expect(html).toContain('data-certrev-strings-version="2026-12"')
 		expect(html).toContain('data-certrev-mode="custom"')
 	})
 
@@ -629,7 +630,7 @@ describe('WS-B: custom face — a compliant vertical stack in canonical order', 
 		expect(order).toEqual(sorted)
 		// the modal + strings markers ride the same building blocks as the locked layouts
 		expect(html).toContain('data-certrev-modal-open')
-		expect(html).toContain('data-certrev-strings-version="2026-07"')
+		expect(html).toContain('data-certrev-strings-version="2026-12"')
 		// it is a single flex-column stack
 		expect(html).toContain('flex-direction:column;gap:14px;')
 	})
@@ -703,15 +704,17 @@ describe('P0: placement default — absent or unrecognised `mode` ⇒ sidebar', 
 
 // ─────────────────────────────────────────────────────────────────────────────
 // D7 — the compensation cue is a CONSTANT with exactly one meaningful input:
-// `null` ⇒ omit (the pro-bono reviewer, matching modal/cert-modal-view.ts).
+// `null` ⇒ the neutral "Expert reviewer" label instead (the pro-bono reviewer, matching modal/cert-modal-view.ts).
 // Any other value is IGNORED — a caller cannot rewrite compliance copy.
 // ─────────────────────────────────────────────────────────────────────────────
 
 describe('D7: compensationCue — null omits, anything else renders the LOCKED constant', () => {
 	for (const mode of ['banner', 'sidebar', 'custom'] as CertBlockLayout[]) {
-		it(`${mode}: compensationCue: null omits the cue entirely (pro-bono reviewer)`, () => {
+		it(`${mode}: compensationCue: null prints the neutral reviewer label, never a payment word (pro-bono reviewer)`, () => {
 			const html = renderCertBlock({ mode, facts: { ...FACTS, compensationCue: null } })
 			expect(visibleText(html)).not.toContain(COMPENSATED_EXPERT_CUE)
+			expect(visibleText(html)).toContain(PRO_BONO_REVIEWER_LABEL)
+			expect(visibleText(html)).not.toMatch(/compensat|paid/i)
 			// …but the scope line — which makes no compensation claim — is true for volunteers too
 			expect(html).toContain(CERT_SCOPE_LINE)
 		})
@@ -723,9 +726,10 @@ describe('D7: compensationCue — null omits, anything else renders the LOCKED c
 		})
 	}
 
-	it('sidebar: a null cue drops the separator, leaving the scope line alone in the row', () => {
+	it('sidebar: a null cue puts the neutral label in the cue slot, then the separator and the scope line', () => {
 		const html = renderCertBlock({ mode: 'sidebar', facts: { ...FACTS, compensationCue: null } })
-		expect(html).toContain(`color:var(--navy-55);margin-top:16px;">${CERT_SCOPE_LINE}</div>`)
+		expect(html).toContain(`color:var(--navy-55);margin-top:16px;"><span`)
+		expect(html).toContain(`>${PRO_BONO_REVIEWER_LABEL}</span> · ${CERT_SCOPE_LINE}</div>`)
 	})
 })
 

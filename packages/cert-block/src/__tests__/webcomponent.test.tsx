@@ -52,6 +52,11 @@ vi.mock('../webcomponent/render-badge-html.js', async (importOriginal) => {
 
 const payload = makeMockPayload()
 
+/** A compensated review: the signed expert carries the cue. The bare mock has none, which is a pro bono review. */
+const paidPayload = makeMockPayload({
+	content: { ...payload.content, expert: { ...payload.content.expert, compensationCue: 'Compensated expert' } },
+})
+
 /**
  * The fixture with one field removed or corrupted — the payload shape a consumer can
  * ACTUALLY hand `renderBadgeHtml`. `getVerifiedEnvelope` casts raw JSON
@@ -114,13 +119,21 @@ describe('renderBadgeHtml (the shared, framework-agnostic markup)', () => {
 	})
 
 	it('carries the always-on compliance baseline (cue + verbatim scope line + strings-version) on every face', () => {
-		const html = renderBadgeHtml(payload)
-		expect(html).toContain('data-certrev-strings-version="2026-07"')
+		const html = renderBadgeHtml(paidPayload)
+		expect(html).toContain('data-certrev-strings-version="2026-12"')
 		expect(html).toContain(
-			'Independent editorial review of this article’s text and sources. Not a product endorsement, nor medical advice.',
+			'Editorial review of this article’s text and sources. Not a product endorsement, nor medical advice.',
 		)
 		expect(html).toContain('data-ftc-line')
 		expect(html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).toContain('Compensated expert')
+	})
+
+	it('a pro bono review (no signed cue) prints the neutral "Expert reviewer" label and no payment wording', () => {
+		const html = renderBadgeHtml(payload)
+		const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+		expect(text).toContain('Expert reviewer')
+		expect(text).not.toMatch(/compensat|paid/i)
+		expect(html).toContain('data-ftc-line')
 	})
 
 	it.each([

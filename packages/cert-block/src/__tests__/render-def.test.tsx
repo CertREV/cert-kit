@@ -28,6 +28,7 @@ import {
 	isFieldHidden,
 	isFontSlot,
 	isOpaqueHexColor,
+	PRO_BONO_REVIEWER_LABEL,
 	resolveRenderTheme,
 	themeCssVarDeclarations,
 } from '../components/render-def.js'
@@ -35,6 +36,11 @@ import { makeMockPayload } from '../contract/fixtures.js'
 import { renderBadgeHtml } from '../webcomponent/render-badge-html.js'
 
 const payload = makeMockPayload()
+
+/** A compensated review: the signed expert carries the cue. The bare mock has none, which is a pro bono review. */
+const paidPayload = makeMockPayload({
+	content: { ...payload.content, expert: { ...payload.content.expert, compensationCue: 'Compensated expert' } },
+})
 
 /** A fully-themed, valid render-def (every token overridden, both fields hidden). */
 const THEMED: CertRenderDef = {
@@ -149,12 +155,12 @@ describe('subtractive visibility + var declarations', () => {
 describe('the two always-on compliance strings are byte-verbatim', () => {
 	it('cue + strings-version', () => {
 		expect(COMPENSATED_EXPERT_CUE).toBe('Compensated expert')
-		expect(CERT_STRINGS_VERSION).toBe('2026-07')
+		expect(CERT_STRINGS_VERSION).toBe('2026-12')
 	})
 
 	it('the scope line carries the load-bearing curly apostrophe U+2019', () => {
 		expect(CERT_SCOPE_LINE).toBe(
-			'Independent editorial review of this article’s text and sources. Not a product endorsement, nor medical advice.',
+			'Editorial review of this article’s text and sources. Not a product endorsement, nor medical advice.',
 		)
 		expect(CERT_SCOPE_LINE).toContain('’')
 		expect(CERT_SCOPE_LINE).not.toContain("'") // straight apostrophe would be a contract divergence
@@ -191,29 +197,44 @@ describe('<CertBadge> themed', () => {
 
 describe('compliance baseline — cue + scope + strings-version on EVERY claim face', () => {
 	it('full + unthemed: cue, verbatim scope line, and the strings-version stamp all present', () => {
-		const html = renderToStaticMarkup(<CertBadge payload={payload} />)
-		expect(html).toContain('data-certrev-strings-version="2026-07"')
+		const html = renderToStaticMarkup(<CertBadge payload={paidPayload} />)
+		expect(html).toContain('data-certrev-strings-version="2026-12"')
 		expect(html).toContain(CERT_SCOPE_LINE)
 		expect(html).toContain('data-ftc-line')
 		expect(visibleText(html)).toContain(COMPENSATED_EXPERT_CUE)
 	})
 
 	it('compact ALSO carries the cue + scope (a compact claim badge is still a claim face)', () => {
-		const html = renderToStaticMarkup(<CertBadge payload={payload} badgeStyle="compact" />)
+		const html = renderToStaticMarkup(<CertBadge payload={paidPayload} badgeStyle="compact" />)
 		expect(html).toContain('certrev-badge--compact')
 		expect(html).toContain(CERT_SCOPE_LINE)
 		expect(visibleText(html)).toContain(COMPENSATED_EXPERT_CUE)
 	})
 
 	it('the cue links "expert" to the reviewer profile; falls back to plain text when unsafe', () => {
-		const linked = renderToStaticMarkup(<CertBadge payload={payload} />)
+		const linked = renderToStaticMarkup(<CertBadge payload={paidPayload} />)
 		expect(linked).toContain('>expert</a>')
 		const p = makeMockPayload({
-			content: { ...payload.content, expert: { ...payload.content.expert, profileUrl: 'javascript:alert(1)' } },
+			content: { ...paidPayload.content, expert: { ...paidPayload.content.expert, profileUrl: 'javascript:alert(1)' } },
 		})
 		const unlinked = renderToStaticMarkup(<CertBadge payload={p} />)
 		expect(unlinked).not.toContain('javascript:')
 		expect(visibleText(unlinked)).toContain(COMPENSATED_EXPERT_CUE)
+	})
+})
+
+describe('a pro bono review (no signed cue) prints the neutral label on every claim face', () => {
+	it('the React badge and the string badge say "Expert reviewer", never a payment word', () => {
+		for (const html of [
+			renderToStaticMarkup(<CertBadge payload={payload} />),
+			renderToStaticMarkup(<CertBadge payload={payload} badgeStyle="compact" />),
+			renderBadgeHtml(payload),
+			renderBadgeHtml(payload, { renderDef: THEMED }),
+		]) {
+			expect(visibleText(html)).toContain(PRO_BONO_REVIEWER_LABEL)
+			expect(visibleText(html)).not.toMatch(/compensat|paid/i)
+			expect(html).toContain(CERT_SCOPE_LINE)
+		}
 	})
 })
 
@@ -241,13 +262,13 @@ describe('renderBadgeHtml themed (the crawlable string path)', () => {
 		for (const v of ['--certrev-accent:', '--certrev-surface:', '--certrev-radius:', '--certrev-font:'])
 			expect((html.match(new RegExp(v.replace(/[.*+?^${}()|[\]\\]/g, '\\$&'), 'g')) ?? []).length).toBe(1)
 		expect(html).toContain('data-certrev-def-version="4"')
-		expect(html).toContain('data-certrev-strings-version="2026-07"')
+		expect(html).toContain('data-certrev-strings-version="2026-12"')
 		expect(html).not.toContain('__photo') // reviewerPhoto hidden
 		expect(html).not.toContain('__memo') // memo hidden
 	})
 
 	it('the compliance baseline is present: verbatim scope line + the cue', () => {
-		const html = renderBadgeHtml(payload, { renderDef: THEMED })
+		const html = renderBadgeHtml(paidPayload, { renderDef: THEMED })
 		expect(html).toContain(CERT_SCOPE_LINE)
 		expect(html).toContain('data-ftc-line')
 		expect(visibleText(html)).toContain(COMPENSATED_EXPERT_CUE)
@@ -280,13 +301,13 @@ describe('renderBadgeHtml themed (the crawlable string path)', () => {
 		expect(html).not.toContain('--certrev-surface')
 		expect(html).not.toContain('data-certrev-def-version')
 		// baseline compliance strings still land on the un-themed face
-		expect(html).toContain('data-certrev-strings-version="2026-07"')
+		expect(html).toContain('data-certrev-strings-version="2026-12"')
 		expect(html).toContain(CERT_SCOPE_LINE)
 	})
 
 	it('renders the cue as plain text when the profile URL is unsafe/absent', () => {
 		const p = makeMockPayload({
-			content: { ...payload.content, expert: { ...payload.content.expert, profileUrl: 'javascript:alert(1)' } },
+			content: { ...paidPayload.content, expert: { ...paidPayload.content.expert, profileUrl: 'javascript:alert(1)' } },
 		})
 		const html = renderBadgeHtml(p)
 		expect(html).not.toContain('javascript:')

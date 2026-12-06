@@ -88,6 +88,7 @@ export {
 	isFontSlot,
 	isOpaqueHexColor,
 	isRenderBlockFontSlot,
+	PRO_BONO_REVIEWER_LABEL,
 	RENDER_BLOCK_FONT_SLOTS,
 	RENDER_BLOCK_FONT_STACKS,
 	type RenderBlockFontSlot,

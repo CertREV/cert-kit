@@ -27,8 +27,7 @@ import { renderReaderFace } from '../reader/render.js'
 import { renderBadgeHtml } from '../webcomponent/render-badge-html.js'
 
 /** The portal's `FTC_DISCLOSURE_LINE_TEXT_ONLY` (`src/lib/embed/ftc-disclosure.ts`), copied here byte for byte. */
-const PORTAL_TEXT_ONLY =
-	'Independent editorial review of this article’s text. Not a product endorsement, nor medical advice.'
+const PORTAL_TEXT_ONLY = 'Editorial review of this article’s text. Not a product endorsement, nor medical advice.'
 
 const count = (html: string, needle: string): number => html.split(needle).length - 1
 
@@ -87,7 +86,7 @@ describe('the text-only scope line (2.1.0)', () => {
 		expect(CERT_SCOPE_LINE_TEXT_ONLY).not.toContain("'")
 		// The full line is untouched.
 		expect(CERT_SCOPE_LINE).toBe(
-			'Independent editorial review of this article’s text and sources. Not a product endorsement, nor medical advice.',
+			'Editorial review of this article’s text and sources. Not a product endorsement, nor medical advice.',
 		)
 	})
 

@@ -25,6 +25,7 @@ import {
 	CERT_STRINGS_VERSION,
 	type CertRenderDef,
 	certScopeLineFor,
+	PRO_BONO_REVIEWER_LABEL,
 	resolveRenderTheme,
 	themeCssVarDeclarations,
 } from '../components/render-def.js'
@@ -159,9 +160,14 @@ export function renderBadgeHtml(payload: CertPayload, opts: RenderBadgeOptions =
 	// byte-verbatim COMPENSATED_EXPERT_CUE. The scope line is byte-verbatim
 	// CERT_SCOPE_LINE (its curly apostrophe U+2019 survives escapeHtml untouched), or 2.1.0's CERT_SCOPE_LINE_TEXT_ONLY
 	// when the signed `expert.reviewScope` is 'text' (`certScopeLineFor`).
-	const cueInner = profileUrl
-		? `Compensated <a class="${C}__cue-link" href="${escapeAttribute(profileUrl)}" rel="${CERTREV_LINK_REL}">expert</a>`
-		: 'Compensated expert'
+	// A pro bono reviewer (signed `compensationCue` null or absent) reads the neutral label: no payment wording.
+	const cueValue = (payload?.content?.expert as { compensationCue?: unknown } | undefined)?.compensationCue
+	const compensated = typeof cueValue === 'string' && cueValue !== ''
+	const cueInner = !compensated
+		? PRO_BONO_REVIEWER_LABEL
+		: profileUrl
+			? `Compensated <a class="${C}__cue-link" href="${escapeAttribute(profileUrl)}" rel="${CERTREV_LINK_REL}">expert</a>`
+			: 'Compensated expert'
 	const disclosure =
 		`<div class="${C}__disclosure">` +
 		`<span class="${C}__compensated-cue">${cueInner}</span>` +

@@ -52,9 +52,9 @@ const GOLDEN = JSON.parse(readFileSync(new URL('./__golden__/envelope-face-1.1.1
  * the markup with that one attribute taken off (`withoutSeed`), and the attribute itself is pinned in its own test.
  */
 const legacyWrapper = (defVersion: number) =>
-	`<div data-certrev-cert-chrome="" data-certrev-delivery="" data-certrev-strings-version="2026-07" data-certrev-def-version="${defVersion}">`
+	`<div data-certrev-cert-chrome="" data-certrev-delivery="" data-certrev-strings-version="2026-12" data-certrev-def-version="${defVersion}">`
 const readerWrapper = (defVersion: number) =>
-	`<div data-certrev-cert-chrome="" data-certrev-delivery="" data-certrev-strings-version="2026-07" data-certrev-def-version="${defVersion}" data-certrev-face="reader" style="display:flow-root">`
+	`<div data-certrev-cert-chrome="" data-certrev-delivery="" data-certrev-strings-version="2026-12" data-certrev-def-version="${defVersion}" data-certrev-face="reader" style="display:flow-root">`
 
 const sha256 = (text: string) => createHash('sha256').update(text).digest('hex')
 
@@ -138,7 +138,7 @@ describe('the reader face on the delivery card', () => {
 		const root = chromeRoot(html) ?? ''
 		const opening = /^<div [^>]*>/.exec(root)?.[0] ?? ''
 		expect(opening).toMatch(
-			/^<div data-certrev-cert-chrome="" data-certrev-delivery="" data-certrev-strings-version="2026-07" data-certrev-def-version="2" data-certrev-envelope="[^"]+" data-certrev-face="reader" style="display:flow-root">$/,
+			/^<div data-certrev-cert-chrome="" data-certrev-delivery="" data-certrev-strings-version="2026-12" data-certrev-def-version="2" data-certrev-envelope="[^"]+" data-certrev-face="reader" style="display:flow-root">$/,
 		)
 		expect(withoutSeed(opening)).toBe(readerWrapper(2))
 	})
@@ -153,7 +153,7 @@ describe('the reader face on the delivery card', () => {
 		const html = await renderToHtml(card())
 		expect(html).not.toContain('certrev-cert--banner')
 		expect(html).not.toContain('data-certrev-mode=')
-		expect(html).not.toContain('data-certrev-strings-version="2026-07" style=')
+		expect(html).not.toContain('data-certrev-strings-version="2026-12" style=')
 	})
 
 	it('the def layout picks the reader layout, and an editor-chosen mode wins over it', async () => {
