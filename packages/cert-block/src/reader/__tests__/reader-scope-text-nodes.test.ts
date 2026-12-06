@@ -3,10 +3,10 @@
  *
  * The demo prints `<em>{cue}</em> · <!-- -->{sentence}`: an empty comment between its two adjacent text children, so
  * the `data-ftc-line` element's DOM holds the cue's `<em>`, the text " · ", a comment, and the sentence as a text node
- * of its own. The judge compares leaf text nodes, so a single " · Independent editorial review…" node read as a
+ * of its own. The judge compares leaf text nodes, so a single " · Editorial review…" node read as a
  * different text. The comment is not text: the element still reads `{cue} · {sentence}` and the FTC sentence stays
- * byte-exact (curly U+2019). With no cue there is no separator and no comment. The goldens and the Liquid harness
- * hold the same bytes; this pins the shape by name.
+ * byte-exact (curly U+2019). With no cue (a pro bono reviewer) the neutral "Expert reviewer" label takes the cue's
+ * place, in the same shape. The goldens and the Liquid harness hold the same bytes; this pins the shape by name.
  */
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
@@ -21,8 +21,7 @@ const { cells } = JSON.parse(readFileSync(`${FIXTURES}oracle-extra.json`, 'utf8'
 	cells: { id: string; layout: ReaderLayout; def: unknown; content: CertContent; illustrative?: boolean }[]
 }
 
-const SENTENCE =
-	'Independent editorial review of this article’s text and sources. Not a product endorsement, nor medical advice.'
+const SENTENCE = 'Editorial review of this article’s text and sources. Not a product endorsement, nor medical advice.'
 
 function render(id: string): string {
 	const found = cells.find((c) => c.id === id)
@@ -70,8 +69,10 @@ describe('the scope line after the cue separator', () => {
 	it.each([
 		['memo footer', 'x.banner.pro-bono'],
 		['sidebar', 'x.sidebar.pro-bono'],
-	])('%s with no cue: one text node, no separator and no comment', (_label, id) => {
-		expect(scopeLine(render(id))).toBe(SENTENCE)
+	])('%s with no cue: the neutral "Expert reviewer" label leads the sentence, never a payment word', (_label, id) => {
+		const inner = scopeLine(render(id))
+		expect(inner).toBe(`<em>Expert reviewer</em> · <!-- -->${SENTENCE}`)
+		expect(inner).not.toMatch(/compensat|paid/i)
 	})
 
 	it('puts the comment nowhere else in the scope element, and the marker on one element only', () => {

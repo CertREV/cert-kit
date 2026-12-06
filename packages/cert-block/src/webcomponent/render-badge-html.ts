@@ -166,8 +166,8 @@ export function renderBadgeHtml(payload: CertPayload, opts: RenderBadgeOptions =
 	const cueInner = !compensated
 		? PRO_BONO_REVIEWER_LABEL
 		: profileUrl
-		? `Compensated <a class="${C}__cue-link" href="${escapeAttribute(profileUrl)}" rel="${CERTREV_LINK_REL}">expert</a>`
-		: 'Compensated expert'
+			? `Compensated <a class="${C}__cue-link" href="${escapeAttribute(profileUrl)}" rel="${CERTREV_LINK_REL}">expert</a>`
+			: 'Compensated expert'
 	const disclosure =
 		`<div class="${C}__disclosure">` +
 		`<span class="${C}__compensated-cue">${cueInner}</span>` +

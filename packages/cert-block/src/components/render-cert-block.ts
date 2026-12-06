@@ -80,9 +80,9 @@ import {
 	CERT_STRINGS_VERSION,
 	type CertReviewScope,
 	COMPENSATED_EXPERT_CUE,
-	PRO_BONO_REVIEWER_LABEL,
 	CREDENTIAL_VERIFIED_ATTRIBUTION,
 	certScopeLineFor,
+	PRO_BONO_REVIEWER_LABEL,
 	RENDER_BLOCK_FONT_STACKS,
 	type ResolvedBlockTheme,
 	resolveBlockTheme,
@@ -289,10 +289,6 @@ function hasExpandableBio(facts: CertBlockFacts, placed: PlacedTest): boolean {
 function reviewerLabel(facts: CertBlockFacts, placed: PlacedTest): string {
 	if (!placed('compensationCue')) return ''
 	return facts.compensationCue !== null ? COMPENSATED_EXPERT_CUE : PRO_BONO_REVIEWER_LABEL
-}
-
-function showsCompensationCue(facts: CertBlockFacts, placed: PlacedTest): boolean {
-	return placed('compensationCue') && facts.compensationCue !== null
 }
 
 /**

@@ -23,6 +23,11 @@ import { makeMockPayload } from '../contract/fixtures.js'
 
 const payload = makeMockPayload()
 
+/** A compensated review: the signed expert carries the cue. The bare mock has none, which is a pro bono review. */
+const paidPayload = makeMockPayload({
+	content: { ...payload.content, expert: { ...payload.content.expert, compensationCue: 'Compensated expert' } },
+})
+
 describe('<CertBadge>', () => {
 	it('renders the expert name, credentials, certified date, memo, and verify link (full style)', () => {
 		const html = renderToStaticMarkup(<CertBadge payload={payload} />)
@@ -55,19 +60,29 @@ describe('<CertBadge>', () => {
 		expect(html).not.toContain('__photo')
 		// …but the compliance disclosures persist: a compact claim badge is still a claim face.
 		expect(html).toContain(
-			'Independent editorial review of this article’s text and sources. Not a product endorsement, nor medical advice.',
+			'Editorial review of this article’s text and sources. Not a product endorsement, nor medical advice.',
 		)
 	})
 
 	it('carries the always-on compliance baseline: cue + verbatim FTC scope line + strings-version stamp', () => {
-		const html = renderToStaticMarkup(<CertBadge payload={payload} />)
-		expect(html).toContain('data-certrev-strings-version="2026-07"')
+		const html = renderToStaticMarkup(<CertBadge payload={paidPayload} />)
+		expect(html).toContain('data-certrev-strings-version="2026-12"')
 		expect(html).toContain(
-			'Independent editorial review of this article’s text and sources. Not a product endorsement, nor medical advice.',
+			'Editorial review of this article’s text and sources. Not a product endorsement, nor medical advice.',
 		)
 		expect(html).toContain('data-ftc-line')
 		// "Compensated expert" (tag-stripped — the cue links "expert" to the reviewer profile).
 		expect(html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')).toContain('Compensated expert')
+	})
+
+	it('a pro bono review (no signed cue) prints the neutral "Expert reviewer" label and no payment wording', () => {
+		const html = renderToStaticMarkup(<CertBadge payload={payload} />)
+		const text = html.replace(/<[^>]+>/g, ' ').replace(/\s+/g, ' ')
+		expect(text).toContain('Expert reviewer')
+		expect(text).not.toMatch(/compensat|paid/i)
+		expect(html).toContain(
+			'Editorial review of this article’s text and sources. Not a product endorsement, nor medical advice.',
+		)
 	})
 
 	it('honors display flags: showMemo=false hides the memo; showExpertPhoto=false hides the photo', () => {

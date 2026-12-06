@@ -11,7 +11,7 @@ import {
 	signatureName,
 	stripProtocol,
 } from "./cert-modal-view.js";
-import { CERT_SCOPE_LINE, COMPENSATED_EXPERT_CUE } from "./display-strings.js";
+import { CERT_SCOPE_LINE, COMPENSATED_EXPERT_CUE, PRO_BONO_REVIEWER_LABEL } from "./display-strings.js";
 import { escapeHtml } from "./escape.js";
 
 const FULL: CertModalContent = {
@@ -107,7 +107,7 @@ describe("renderExpertDialogInner (4b)", () => {
 		expect(html).toContain(">Board-Certified<");
 		expect(html).toContain(">Emergency Medicine<");
 		expect(html).toContain("Reviews health content for accuracy"); // verified background as bio
-		expect(html).toContain("Independently reviewed · Certified Apr 14, 2026");
+		expect(html).toContain("Expert reviewed · Certified Apr 14, 2026");
 		expect(html).toContain("View full profile on CertREV");
 		expect(html).toContain('href="https://certrev.com/expert/abc"');
 	});
@@ -152,7 +152,7 @@ describe("FTC disclosure footer", () => {
 		...FULL,
 		expert: { ...FULL.expert, compensationCue: COMPENSATED_EXPERT_CUE },
 	};
-	// A pro-bono reviewer carries no cue (FULL omits `compensationCue`).
+	// A pro-bono reviewer carries no cue (FULL omits `compensationCue`): the neutral label prints in its place.
 	const PRO_BONO = FULL;
 
 	for (const [label, render] of [
@@ -166,12 +166,14 @@ describe("FTC disclosure footer", () => {
 			expect(html).toContain(COMPENSATED_EXPERT_CUE);
 			expect(html).toContain(CERT_SCOPE_LINE);
 		});
-		it(`${label}: pro-bono → the scope line ONLY (no cue label)`, () => {
+		it(`${label}: pro-bono → the neutral "Expert reviewer" label + the scope line (no payment wording)`, () => {
 			const html = render(PRO_BONO) ?? "";
 			expect(html).toContain("crm-disclosure"); // footer + scope line always render
 			expect(html).toContain(CERT_SCOPE_LINE);
-			expect(html).not.toContain("crm-disclosure__cue"); // the "Compensated expert" label is dropped
-			expect(html).not.toContain(COMPENSATED_EXPERT_CUE);
+			expect(html).toContain(`<span class="crm-disclosure__cue">${PRO_BONO_REVIEWER_LABEL}</span>`);
+			expect(PRO_BONO_REVIEWER_LABEL).toBe("Expert reviewer");
+			expect(html).not.toContain(COMPENSATED_EXPERT_CUE); // the "Compensated expert" label is not printed
+			expect(html).not.toMatch(/compensat|paid/i);
 		});
 	}
 });
