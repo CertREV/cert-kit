@@ -5,6 +5,23 @@ change the rendered cert output and never break a compiling integration** (regis
 exports, types). Anything that would alter what a visitor sees, or require integration changes,
 is announced loudly here first.
 
+## 4.0.0 · 2026-12-06
+
+**The reader wording changes: no surface calls a review, a reviewer or CertREV "independent", and a volunteer
+(pro bono) reviewer reads "Expert reviewer".** This is a major release under this package's contract because the
+rendered output changes; no export, type or integration changes.
+
+| Where | 3.0.1 | 4.0.0 |
+|---|---|---|
+| `CERT_SCOPE_LINE` / `FTC_DISCLOSURE_LINE` | Independent editorial review of this article’s text and sources. Not a product endorsement, nor medical advice. | Editorial review of this article’s text and sources. Not a product endorsement, nor medical advice. |
+| `CERT_SCOPE_LINE_TEXT_ONLY` / `FTC_DISCLOSURE_LINE_TEXT_ONLY` | Independent editorial review of this article’s text. Not … | Editorial review of this article’s text. Not … |
+| Verified-reviewer modal trust line | Independently reviewed · Certified <date> | Expert reviewed · Certified <date> |
+| `CERT_STRINGS_VERSION` | 2026-07 | 2026-12 |
+| A card or modal whose signed `expert.compensationCue` is null or absent (pro bono), not illustrative | nothing in the cue's slot | `PRO_BONO_REVIEWER_LABEL`, "Expert reviewer", in the same slot (paid cards unchanged; the phone fold's "Paid expert review" tag stays paid-only) |
+
+- **Migration.** None. A storefront that installs the package picks up the wording for its own fallback face and
+  modal by bumping and redeploying; the envelope face it prints is already the portal's.
+
 ## 3.0.1 · 2026-11-26
 
 **Publication hygiene only: no change to anything a card prints or does.** A drop-in on 3.0.0: same package, same

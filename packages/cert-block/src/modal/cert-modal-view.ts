@@ -29,7 +29,7 @@
 
 import { asText, escapeHtml } from './escape.js'
 import { resizeAvatarUrl } from './avatar-resize.js'
-import { formatCertDisplayDate, scopeLineForReview } from './display-strings.js'
+import { formatCertDisplayDate, PRO_BONO_REVIEWER_LABEL, scopeLineForReview } from './display-strings.js'
 import { checkIcon, chevronMark, verifiedStamp } from './certrev-cert-modal.styles.js'
 
 export interface CertModalCredential {
@@ -178,8 +178,8 @@ function certifiedChip(cls: string): string {
  * `expert.reviewScope` is `'text'`), never re-assembled here.
  */
 function disclosureFooter(expert: CertModalExpert | null | undefined): string {
-	const cue = asText(expert?.compensationCue).trim()
-	const cueHtml = cue ? `<span class="crm-disclosure__cue">${escapeHtml(cue)}</span> ` : ''
+	const cue = asText(expert?.compensationCue).trim() || PRO_BONO_REVIEWER_LABEL
+	const cueHtml = `<span class="crm-disclosure__cue">${escapeHtml(cue)}</span> `
 	return `<div class="crm-disclosure">${cueHtml}${escapeHtml(scopeLineForReview(expert?.reviewScope))}</div>`
 }
 
@@ -233,7 +233,7 @@ export function renderExpertDialogInner(content: CertModalContent): string | nul
 		? `<div class="crm-chips">${chips.map((c) => `<span class="crm-chips__chip">${escapeHtml(c)}</span>`).join('')}</div>`
 		: ''
 	const bioHtml = bio ? `<p class="crm-bio">${escapeHtml(bio)}</p>` : ''
-	const trustText = date ? `Independently reviewed · Certified ${escapeHtml(date)}` : 'Independently reviewed'
+	const trustText = date ? `Expert reviewed · Certified ${escapeHtml(date)}` : 'Expert reviewed'
 
 	return `${CLOSE_BUTTON}${headHtml('Verified reviewer')}<div class="crm-body--expert"><div class="crm-id">${avatarHtml(expert, name, 'crm-avatar--64', showPhoto)}<div class="crm-id__info"><div class="crm-id__name">${escapeHtml(name)}</div></div></div>${chipsHtml}${bioHtml}<div class="crm-trust">${certifiedChip('crm-trust__chip')}<span class="crm-trust__text">${trustText}</span></div>${disclosureFooter(expert)}<div class="crm-actions"><a class="crm-cta" href="${escapeHtml(safeHref(expert?.profileUrl))}" target="_blank" rel="${CERTREV_MODAL_LINK_REL}">View full profile on CertREV</a><button type="button" class="crm-ghost" data-certrev-modal-close>Close</button></div></div>`
 }

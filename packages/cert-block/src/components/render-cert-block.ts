@@ -80,6 +80,7 @@ import {
 	CERT_STRINGS_VERSION,
 	type CertReviewScope,
 	COMPENSATED_EXPERT_CUE,
+	PRO_BONO_REVIEWER_LABEL,
 	CREDENTIAL_VERIFIED_ATTRIBUTION,
 	certScopeLineFor,
 	RENDER_BLOCK_FONT_STACKS,
@@ -281,6 +282,15 @@ function hasExpandableBio(facts: CertBlockFacts, placed: PlacedTest): boolean {
 }
 
 /** Whether the material-connection cue renders: placed by the engine AND not the pro-bono `null`. */
+/**
+ * The words in the reviewer label's slot when the engine places it: the locked cue for a compensated reviewer, the
+ * neutral `PRO_BONO_REVIEWER_LABEL` for a pro bono one (`compensationCue: null`); '' when not placed.
+ */
+function reviewerLabel(facts: CertBlockFacts, placed: PlacedTest): string {
+	if (!placed('compensationCue')) return ''
+	return facts.compensationCue !== null ? COMPENSATED_EXPERT_CUE : PRO_BONO_REVIEWER_LABEL
+}
+
 function showsCompensationCue(facts: CertBlockFacts, placed: PlacedTest): boolean {
 	return placed('compensationCue') && facts.compensationCue !== null
 }
@@ -556,7 +566,8 @@ function bannerHeaderCard(facts: CertBlockFacts, placed: PlacedTest, responsive 
 	// PARSING, the same family as the memo/verification-date gates. The cue is engine-placed
 	// AND dropped for the pro-bono (`null`) reviewer. Neither ⇒ the hairline + row go too.
 	const certifiedSpan = certified ? `<span>Certified <span style="margin-left:8px;">${certified}</span></span>` : ''
-	const cueSpan = showsCompensationCue(facts, placed) ? `<span>${escapeHtml(COMPENSATED_EXPERT_CUE)}</span>` : ''
+	const label = reviewerLabel(facts, placed)
+	const cueSpan = label ? `<span>${escapeHtml(label)}</span>` : ''
 	const footer =
 		certifiedSpan || cueSpan
 			? `<div style="height:1px;background:var(--navy-10);margin:16px 0 14px;"></div>` +
@@ -660,8 +671,8 @@ function sidebarCard(facts: CertBlockFacts, placed: PlacedTest, responsive = fal
 	// an empty accent-bordered blockquote for a contract-legal empty memo.
 	const blockquote = placed('memo') && facts.memo ? memoQuote(facts, responsive, 'sidebar') : ''
 	// Disclosure row: cue + ` · ` + scope; the separator only when BOTH land, the row only when either does.
-	const cueEl = showsCompensationCue(facts, placed)
-		? `<span style="font-family:var(--font-mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;">${escapeHtml(COMPENSATED_EXPERT_CUE)}</span>`
+	const cueEl = reviewerLabel(facts, placed)
+		? `<span style="font-family:var(--font-mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;">${escapeHtml(reviewerLabel(facts, placed))}</span>`
 		: ''
 	const scopeEl = placed('scopeLine') ? escapeHtml(certScopeLineFor(facts.reviewScope)) : ''
 	const disclosure =
@@ -801,8 +812,8 @@ function renderCustomFace(facts: CertBlockFacts, placed: PlacedTest, responsive 
 	}
 
 	// 6. disclosures (sidebar's cue · scope row; separator only when BOTH land)
-	const cueEl = showsCompensationCue(facts, placed)
-		? `<span style="font-family:var(--font-mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;">${escapeHtml(COMPENSATED_EXPERT_CUE)}</span>`
+	const cueEl = reviewerLabel(facts, placed)
+		? `<span style="font-family:var(--font-mono);font-size:10px;letter-spacing:.1em;text-transform:uppercase;">${escapeHtml(reviewerLabel(facts, placed))}</span>`
 		: ''
 	const scopeEl = placed('scopeLine') ? escapeHtml(certScopeLineFor(facts.reviewScope)) : ''
 	if (cueEl || scopeEl) {

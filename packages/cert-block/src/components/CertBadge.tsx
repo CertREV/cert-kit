@@ -29,6 +29,7 @@ import {
 	CERT_STRINGS_VERSION,
 	type CertRenderDef,
 	certScopeLineFor,
+	PRO_BONO_REVIEWER_LABEL,
 	resolveRenderTheme,
 	themeCssVarDeclarations,
 } from './render-def.js'
@@ -98,6 +99,9 @@ export function CertBadge(props: CertBadgeProps) {
 	const style = props.badgeStyle ?? display.badgeStyle
 	const verifyUrl = safeHttpUrl(content.verifyUrl)
 	const profileUrl = safeHttpUrl(content.expert.profileUrl)
+	// A pro bono reviewer (signed `compensationCue` null or absent) reads the neutral label: no payment wording.
+	const cueValue = (content.expert as { readonly compensationCue?: unknown }).compensationCue
+	const compensated = typeof cueValue === 'string' && cueValue !== ''
 	// 2.1.0: the locked scope line the signed `expert.reviewScope` picks ('text' is the text-only line).
 	const scopeLine = certScopeLineFor((content.expert as { readonly reviewScope?: unknown }).reviewScope)
 	const certifiedLabel = formatDate(content.certifiedAt)
@@ -195,8 +199,9 @@ export function CertBadge(props: CertBadgeProps) {
 			    CERT_SCOPE_LINE_TEXT_ONLY for a signed reviewScope of 'text' (2.1.0). */}
 			<div className={`${ROOT_CLASS}__disclosure`}>
 				<span className={`${ROOT_CLASS}__compensated-cue`}>
-					Compensated{' '}
-					{profileUrl ? (
+					{compensated ? 'Compensated' : PRO_BONO_REVIEWER_LABEL}
+					{compensated ? ' ' : null}
+					{!compensated ? null : profileUrl ? (
 						<a className={`${ROOT_CLASS}__cue-link`} href={profileUrl} rel={CERTREV_LINK_REL}>
 							expert
 						</a>

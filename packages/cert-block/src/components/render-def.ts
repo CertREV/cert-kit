@@ -134,12 +134,19 @@ export function isFontSlot(value: string): value is FontSlot {
 export const COMPENSATED_EXPERT_CUE = 'Compensated expert'
 
 /**
+ * The reviewer label of a pro bono (volunteer) review, in the slot where a compensated review prints
+ * `COMPENSATED_EXPERT_CUE` (signed `expert.compensationCue` null or absent). Neutral words, never a payment claim.
+ * Mirrors portal `PRO_BONO_REVIEWER_LABEL`.
+ */
+export const PRO_BONO_REVIEWER_LABEL = 'Expert reviewer'
+
+/**
  * The FTC scope disclaimer (design guide "line B"). Byte-verbatim; the curly
  * apostrophe (U+2019) in "article’s" is LOAD-BEARING (the MSA §3 references this
  * copy in the present tense). Mirrors portal `FTC_DISCLOSURE_LINE` / `CERT_SCOPE_LINE`.
  */
 export const CERT_SCOPE_LINE =
-	'Independent editorial review of this article’s text and sources. Not a product endorsement, nor medical advice.'
+	'Editorial review of this article’s text and sources. Not a product endorsement, nor medical advice.'
 
 /**
  * 2.1.0: the scope line for an article whose review covered its TEXT only (no references or sources section). Byte-verbatim
@@ -148,7 +155,7 @@ export const CERT_SCOPE_LINE =
  * status as `CERT_SCOPE_LINE`: never re-word here.
  */
 export const CERT_SCOPE_LINE_TEXT_ONLY =
-	'Independent editorial review of this article’s text. Not a product endorsement, nor medical advice.'
+	'Editorial review of this article’s text. Not a product endorsement, nor medical advice.'
 
 /**
  * 2.1.0: what the review covered, the portal's signed `content.expert.reviewScope`. ABSENT means `text_and_sources`: every
@@ -171,7 +178,7 @@ export function certScopeLineFor(reviewScope: unknown): typeof CERT_SCOPE_LINE |
  * MUST equal the portal's `CERT_DISPLAY_STRINGS_VERSION` (display-strings.ts).
  * Bump in lockstep whenever the cue or scope line changes.
  */
-export const CERT_STRINGS_VERSION = '2026-07'
+export const CERT_STRINGS_VERSION = '2026-12'
 
 // ─────────────────────────────────────────────────────────────────────────────
 // Resolution

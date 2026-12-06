@@ -46,7 +46,12 @@
  */
 import { asText } from '../components/escape.js'
 import { CERTREV_LINK_REL } from '../components/rel.js'
-import { CERT_STRINGS_VERSION, COMPENSATED_EXPERT_CUE, certScopeLineFor } from '../components/render-def.js'
+import {
+	CERT_STRINGS_VERSION,
+	COMPENSATED_EXPERT_CUE,
+	certScopeLineFor,
+	PRO_BONO_REVIEWER_LABEL,
+} from '../components/render-def.js'
 import type { CertContent } from '../contract/kernel.js'
 import { readerFace } from './face.js'
 import {
@@ -201,7 +206,7 @@ const credentialAria = (f: Facts): string => `Content reviewed by ${f.ename}${f.
 function scopeLead(f: Facts): string {
 	if (f.hasCue) return `<em>${COMPENSATED_EXPERT_CUE}</em> · <!-- -->`
 	if (f.illus) return '<em>Illustrative example</em> · <!-- -->'
-	return ''
+	return `<em>${PRO_BONO_REVIEWER_LABEL}</em> · <!-- -->`
 }
 
 /**
@@ -260,7 +265,7 @@ function bannerCard(f: Facts): string {
 			'</div>'
 	}
 
-	const hasFoot = certified !== '' || hasCue || illus
+	const hasFoot = true
 	const rule = hasFoot || noMemo ? '<div class="certrev-r-rule"></div>' : ''
 
 	let foot = ''
@@ -275,6 +280,8 @@ function bannerCard(f: Facts): string {
 			cue = `<span>${COMPENSATED_EXPERT_CUE}</span>`
 		} else if (illus) {
 			cue = '<span>Illustrative example</span>'
+		} else {
+			cue = `<span>${PRO_BONO_REVIEWER_LABEL}</span>`
 		}
 		foot = `<div class="certrev-r-foot">${when}${cue}</div>`
 	}
