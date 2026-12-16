@@ -188,22 +188,110 @@ export function acceptedDeliveryMarker(value: unknown): { readonly baseUrl: stri
  * (`SkippedRead`), which the same card instance re-renders while hydrating and replaces with the page's verified seed
  * right after.
  */
-/** The reads a render is suspended on, per runtime cache (a fresh runtime, a fresh page in a test, starts with none). */
-const inflightReadsByCache = new WeakMap<object, Map<string, Promise<VerifiedDelivery>>>()
+/** A read a render is suspended on, and when it began (2.1.5: for its age limit). */
+interface SharedRead {
+	readonly promise: Promise<VerifiedDelivery>
+	readonly startedAt: number
+}
 
-function suspendOn(cache: object, key: string, start: () => Promise<VerifiedDelivery>): VerifiedDelivery {
+/** The reads a render is suspended on, per runtime cache (a fresh runtime, a fresh page in a test, starts with none). */
+const inflightReadsByCache = new WeakMap<object, Map<string, SharedRead>>()
+
+/**
+ * 2.1.5: the age limit a server read is shared under (`sharedReadMaxAgeMs`, `CARD_SHARED_READ_MAX_AGE_MS`). A read a live
+ * render started answers within that render's wait (`suspendOnServer`'s own timer), so a shared read older than this is
+ * one whose render is gone. On workerd a response that ended never fires its pending fetch or timer: its read never
+ * settles. No limit without a finite wait (the read itself would then be unbounded), and never under the wait plus 1 s.
+ */
+interface SharedReadLimit {
+	readonly maxAgeMs: number
+	readonly now: () => number
+}
+
+function sharedReadLimit(
+	maxAgeMs: number | undefined,
+	waitMs: number | undefined,
+	now: () => number,
+): SharedReadLimit | undefined {
+	if (waitMs === undefined || !Number.isFinite(waitMs) || waitMs <= 0) return undefined
+	if (maxAgeMs === undefined || !Number.isFinite(maxAgeMs)) return undefined
+	return { maxAgeMs: Math.max(maxAgeMs, waitMs + 1_000), now }
+}
+
+/** Start a read of `key` and share it: it leaves the map when it settles, unless a newer read replaced it there. */
+function beginSharedRead(
+	reads: Map<string, SharedRead>,
+	key: string,
+	start: () => Promise<VerifiedDelivery>,
+	now: number,
+): SharedRead {
+	const entry: SharedRead = {
+		promise: start().finally(() => {
+			if (reads.get(key) === entry) reads.delete(key)
+		}),
+		startedAt: now,
+	}
+	reads.set(key, entry)
+	return entry
+}
+
+function suspendOn(
+	cache: object,
+	key: string,
+	start: () => Promise<VerifiedDelivery>,
+	limit?: SharedReadLimit,
+): VerifiedDelivery {
 	let reads = inflightReadsByCache.get(cache)
 	if (!reads) {
 		reads = new Map()
 		inflightReadsByCache.set(cache, reads)
 	}
-	let pending = reads.get(key)
-	if (!pending) {
-		const own = reads
-		pending = start().finally(() => own.delete(key))
-		reads.set(key, pending)
+	if (!limit) {
+		// A browser read (`clientRead`): no request ends under it, and its fetch deadline settles it.
+		const shared = reads.get(key) ?? beginSharedRead(reads, key, start, 0)
+		return suspendUntil(shared.promise)
 	}
-	return suspendUntil(pending)
+	return suspendUntil(waitOnSharedRead(reads, key, start, limit))
+}
+
+/**
+ * 2.1.5, on a server: the promise this render suspends on for `key`.
+ *  - No read of `key` shared, or only one at or past the age limit (its render is gone; through 2.1.4 every later render
+ *    joined it and waited until the runtime killed the request): this render starts a read and shares it. Its wait
+ *    (`suspendOnServer`'s timer, set in this request) answers it, so it is waited on as it is.
+ *  - A younger shared read another render started: this render waits on it only until it reaches the age limit, on a
+ *    timer set in THIS render's request (the starter's timer died with its response if that ended). Then it drops it,
+ *    if it is still the one shared, and waits on a read of its own: at most the age limit plus one server wait.
+ */
+function waitOnSharedRead(
+	reads: Map<string, SharedRead>,
+	key: string,
+	start: () => Promise<VerifiedDelivery>,
+	limit: SharedReadLimit,
+): Promise<VerifiedDelivery> {
+	const now = limit.now()
+	const shared = reads.get(key)
+	if (!shared || now - shared.startedAt >= limit.maxAgeMs) return beginSharedRead(reads, key, start, now).promise
+	return new Promise<VerifiedDelivery>((resolve, reject) => {
+		const timer = setTimeout(
+			() => {
+				if (reads.get(key) === shared) reads.delete(key)
+				// Another render may have replaced it meanwhile: that read gets the same age limit.
+				waitOnSharedRead(reads, key, start, limit).then(resolve, reject)
+			},
+			Math.max(0, shared.startedAt + limit.maxAgeMs - now),
+		)
+		shared.promise.then(
+			(value) => {
+				clearTimeout(timer)
+				resolve(value)
+			},
+			(error: unknown) => {
+				clearTimeout(timer)
+				reject(error)
+			},
+		)
+	})
 }
 
 /**
@@ -273,6 +361,7 @@ function suspendOnServer(
 	read: Parameters<typeof getVerifiedDelivery>[0],
 	waitMs: number | undefined,
 	now: () => number,
+	maxAgeMs?: number,
 ): VerifiedDelivery | 'skipped' {
 	const cache = read.cache ?? inflightReadsByCache
 	const last = lastGoodDelivery(read)
@@ -289,31 +378,36 @@ function suspendOnServer(
 	// placement per `SLOW_WINDOW_MS`, not one per render).
 	if (own && slowRecently(cache, key, now())) return 'skipped'
 	const slot = own ? `${key}|own` : key
-	return suspendOn(cache, slot, () => {
-		const fallback = () => lastGoodDelivery(read) ?? unreachableDelivery()
-		const loaded = own ? getVerifiedDeliveryOwnRead(read) : getVerifiedDelivery(read)
-		return new Promise<VerifiedDelivery>((resolve) => {
-			let done = false
-			let timer: ReturnType<typeof setTimeout> | undefined
-			const settle = (value: VerifiedDelivery) => {
-				if (done) return
-				done = true
-				if (timer !== undefined) clearTimeout(timer)
-				handOff(cache, slot, value, now())
-				resolve(value)
-			}
-			if (waitMs !== undefined && Number.isFinite(waitMs) && waitMs > 0) {
-				timer = setTimeout(() => {
-					markSlow(cache, key, now())
-					settle(fallback())
-				}, waitMs)
-			}
-			loaded.then(
-				(value) => settle(value.unreachable ? (lastGoodDelivery(read) ?? value) : value),
-				() => settle(fallback()),
-			)
-		})
-	})
+	return suspendOn(
+		cache,
+		slot,
+		() => {
+			const fallback = () => lastGoodDelivery(read) ?? unreachableDelivery()
+			const loaded = own ? getVerifiedDeliveryOwnRead(read) : getVerifiedDelivery(read)
+			return new Promise<VerifiedDelivery>((resolve) => {
+				let done = false
+				let timer: ReturnType<typeof setTimeout> | undefined
+				const settle = (value: VerifiedDelivery) => {
+					if (done) return
+					done = true
+					if (timer !== undefined) clearTimeout(timer)
+					handOff(cache, slot, value, now())
+					resolve(value)
+				}
+				if (waitMs !== undefined && Number.isFinite(waitMs) && waitMs > 0) {
+					timer = setTimeout(() => {
+						markSlow(cache, key, now())
+						settle(fallback())
+					}, waitMs)
+				}
+				loaded.then(
+					(value) => settle(value.unreachable ? (lastGoodDelivery(read) ?? value) : value),
+					() => settle(fallback()),
+				)
+			})
+		},
+		sharedReadLimit(maxAgeMs, waitMs, now),
+	)
 }
 
 /** 2.0.2: the attribute a skipped server render's marker carries: the card instance's `useId`. */
@@ -974,7 +1068,7 @@ function readAndPaint(
 		readVerifiedDelivery(read) ??
 		(inBrowser
 			? suspendOn(rt.cache, key, () => getVerifiedDelivery(read))
-			: suspendOnServer(key, read, rt.serverWaitMs, rt.now))
+			: suspendOnServer(key, read, rt.serverWaitMs, rt.now, rt.sharedReadMaxAgeMs))
 	if (settled === 'skipped') return <SkippedRead instance={instance} />
 	if (settled.verdict.decision !== 'render') {
 		return settleWithoutEnvelope(

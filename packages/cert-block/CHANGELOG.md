@@ -5,6 +5,33 @@ change the rendered cert output and never break a compiling integration** (regis
 exports, types). Anything that would alter what a visitor sees, or require integration changes,
 is announced loudly here first.
 
+## 2.1.5 · 2026-12-16
+
+**A server render never hangs on a read whose request has ended.** A drop-in on 2.1.4 (which was not published): same
+package, registration and inputs, same exports, types and Content-Security-Policy sources, and a card that paints
+prints exactly 2.1.4's bytes. 2.1.4's fix is unchanged: a render that finds another render's read of its placement
+running still reads for itself and prints the card.
+
+- **Why.** A server render that suspends on a Delivery read shares it with the other renders of the placement in the
+  process (`suspendOn`), and a shared read left the share only when it settled. On workerd (Oxygen) a request's
+  pending fetch and timers never fire once its response has ended, so a read that outlived its response never
+  settled and stayed shared for the life of the isolate. On a page rendered twice (a body `Suspense` whose fallback is
+  the page) on React 18, the fallback copy's card starts the placement's read, the real copy paints from a read of its
+  own, and the response ends before the fallback's read answers. Once the placement's cached card went stale, every
+  later render of it joined that read and waited until the runtime killed the request: on CertREV's Hydrogen replica,
+  8 requests in 100 on 2.1.4 and 15 in 100 on 2.1.2 returned Cloudflare's error 1102 after 30 s. React 19 runs of the
+  same page showed none, but nothing in 2.1.4 stopped it there.
+- **Now.** A shared server read has an age limit, `CARD_SHARED_READ_MAX_AGE_MS` (3 s, twice `CARD_SERVER_WAIT_MS`,
+  and never under that wait plus 1 s). A read a live render started always answers within that render's wait, so an
+  older one belongs to a render that is gone. A render that finds a shared read at or past the limit drops it and reads
+  for itself at once; a render that joins a younger one waits on it only until it reaches the limit, on a timer of its
+  own request, then drops it and reads for itself. The worst case is the limit plus one server wait (4.5 s), after
+  which the render paints the card, the last good card, or nothing, as any cold read does.
+- **Browser reads unchanged.** A browser read (`clientRead`) has no request that ends under it and its fetch deadline
+  settles it; it is shared as before.
+- **Tests on both Reacts.** `pnpm test` now also runs the new tests on React 19.3.1 (`vitest.react19.config.ts`, with
+  React 19 from the private workspace package `cert-block-react19`, which is not published).
+
 ## 2.1.4 · 2026-12-03
 
 **A server render never leaves the card out of its HTML because another render's read is running.** A drop-in on

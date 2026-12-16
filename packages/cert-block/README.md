@@ -578,7 +578,11 @@ browser hydrates from it:
   **2.1.2:** a cold read waits up to 1,500 ms, with a second request at 700 ms (or at once after a fast failure), and
   no failure is remembered: the next render reads again. A placement that painted keeps its last verified card while
   a refresh is slow or fails (up to an hour; a definitive no takes it down at once), and starts no new read for 30 s
-  after a failed one. So a cache expiry never blanks a card that painted before.
+  after a failed one. So a cache expiry never blanks a card that painted before. **2.1.5:** a server render waits on a
+  read of its placement that another render started (the other card of the placement on the page, the fallback copy
+  of a double-rendered page, another request) only until that read is 3 s old (`CARD_SHARED_READ_MAX_AGE_MS`), then
+  reads for itself; one it finds older it drops at once. On workerd a read whose request has ended never settles, and
+  through 2.1.4 later renders could wait on it until the runtime killed the request.
 - **A reviewer photo the browser cannot load** (a CSP `img-src` without the photo's origin, a 404) is repainted as
   the person's initials, the same bytes the face paints for a hidden photo (below), with no request and no change to
   the record.
@@ -1036,7 +1040,7 @@ published at `@certrev/cert-block/fixtures`).
 
 ## Version
 
-`2.1.4`: see [CHANGELOG.md](./CHANGELOG.md) for the release history and the semver contract
+`2.1.5`: see [CHANGELOG.md](./CHANGELOG.md) for the release history and the semver contract
 (patch/minor never change the rendered cert output or break a compiling integration). Publishes
 **publicly** to npm as `@certrev/cert-block` (`publishConfig.access: public`) via GitHub Actions
 trusted publishing (OIDC); the internal `@certrev` GitHub-Packages channel mirrors it.

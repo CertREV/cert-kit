@@ -1,0 +1,10 @@
+{
+	"name": "@certrev/cert-block-react19-tests",
+	"private": true,
+	"description": "Not published. React 19.3.1 for @certrev/cert-block's React 19 test run (packages/cert-block/vitest.react19.config.ts); the package itself develops on React 18.",
+	"license": "MIT",
+	"devDependencies": {
+		"react": "19.3.1",
+		"react-dom": "19.3.1"
+	}
+}

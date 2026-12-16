@@ -22,6 +22,9 @@
  * for a read that is retried once (`CARD_DELIVERY_RETRY_MS`); a placement that painted before keeps its last verified card
  * (`CARD_DELIVERY_LAST_GOOD_MS`) while a refresh is slow or fails, so a cache expiry never blanks a card.
  *
+ * 2.1.5: a server render waits on a read another render started at most `CARD_SHARED_READ_MAX_AGE_MS` (3 s) after that
+ * read began, then reads for itself, so a read whose request ended (workerd never settles it) cannot hang later renders.
+ *
  * 2.0.0: the trust root is a key SET (`verify/key-set.ts`). `resolveKid` is still the baked set (today
  * `cert-issuer-1`), and the card verifies with `resolveKidFor(baseUrl)`: a baked kid resolves as before, any other kid
  * makes one read of the delivery origin's published key set, accepted only when a baked kid signs it. A rotation then
@@ -54,6 +57,20 @@ export const CARD_DELIVERY_TIMEOUT_MS = 8_000
  * (`CARD_DELIVERY_RETRY_MS`) a cold function. A render with a card to paint never waits this long (see `lastGoodMs`).
  */
 export const CARD_SERVER_WAIT_MS = 1_500
+/**
+ * 2.1.5: the age limit on a SHARED server read: how long a render may wait on a read of its placement that another render
+ * started (the other card of the placement on the page, the fallback copy of a double-rendered page, another request).
+ * A read a live render started answers within `CARD_SERVER_WAIT_MS` (its own wait timer answers for it), so a shared
+ * read older than this is one whose render is gone: on workerd (Oxygen) a response that has ended never fires its
+ * pending fetch or timer, and its read never settles. Through 2.1.4 such a read stayed shared for the life of the
+ * isolate, and every later render of the placement waited on it until the runtime killed the request (React 18 on a
+ * double-rendered page; the replica: 8 to 15 requests in 100 returned Cloudflare's 1102 after 30 s). Now a render
+ * drops a shared read this old and reads for itself, and one that joined a younger shared read stops waiting on it when
+ * it reaches this age (its own timer) and reads for itself: at most this long, plus its own `CARD_SERVER_WAIT_MS`.
+ * Twice `CARD_SERVER_WAIT_MS`; the runtime never lets it be under that wait plus a margin.
+ */
+export const CARD_SHARED_READ_MAX_AGE_MS = 3_000
+
 /**
  * 2.1.2: a read that has not answered after this long gets a second request beside it (a read that fails at once is
  * retried at once); the first definitive answer wins. Above a CDN miss's p95 (548 ms), so a normal read never doubles.
@@ -100,6 +117,8 @@ export interface CardDeliveryRuntime {
 	readonly serverWaitMs?: number
 	/** 2.1.2: when a read gets its second request (`CARD_DELIVERY_RETRY_MS`); absent, one request. */
 	readonly retryAfterMs?: number
+	/** 2.1.5: the age limit on a shared server read (`CARD_SHARED_READ_MAX_AGE_MS`). */
+	readonly sharedReadMaxAgeMs?: number
 }
 
 const bakedResolveKid: ResolvePublicKeyByKid = (kid) =>
@@ -131,6 +150,7 @@ function defaultRuntime(): CardDeliveryRuntime {
 		timeoutMs: CARD_DELIVERY_TIMEOUT_MS,
 		serverWaitMs: CARD_SERVER_WAIT_MS,
 		retryAfterMs: CARD_DELIVERY_RETRY_MS,
+		sharedReadMaxAgeMs: CARD_SHARED_READ_MAX_AGE_MS,
 	}
 }
 
