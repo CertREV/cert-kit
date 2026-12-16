@@ -82,7 +82,7 @@ interface Outcome {
 
 /**
  * One bot request (the stream's `allReady`, as a no-JS crawler gets the page) in a context of its own. `doubleRender`:
- * e.l.f.'s shape, the page as the body Suspense's fallback first, then the page. `endAfterMs`: the response ends then
+ * a headless storefront's shape: the page as the body Suspense's fallback first, then the page. `endAfterMs`: the response ends then
  * whatever it holds (a client that gave up, or a response that ended under a read it did not wait for).
  */
 async function botRequest(opts: { doubleRender?: boolean; endAfterMs?: number } = {}): Promise<Outcome> {
