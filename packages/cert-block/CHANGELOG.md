@@ -5,6 +5,34 @@ change the rendered cert output and never break a compiling integration** (regis
 exports, types). Anything that would alter what a visitor sees, or require integration changes,
 is announced loudly here first.
 
+## 2.1.6 · 2026-12-17
+
+**The AI-readable card prints as page text, and the release that carries it.** A drop-in on 2.1.5 (which was not
+published): same package, registration and inputs, same exports, types and Content-Security-Policy sources. The
+package's code is 2.1.5's: only its version changes. 2.1.4's own read and 2.1.5's age limit on a shared server read
+are unchanged.
+
+- **Why a release.** A contract-1 card is CertREV's server-rendered card document, printed verbatim. Until now, every
+  word of that document (the reviewer's name, the credential, the expert memo) sat only inside each part's declarative
+  shadow-root `<template>`. AI fetchers, search snippets and text extractors drop template content, so they read no
+  reviewer and no memo. CertREV's AI-readable document keeps the shadow root for styles and boxes only and prints every
+  word and link as light-DOM children of the `<certrev-card>` host (`<p>`, `<h3>`, `<blockquote>` and `<a>` leaves, in
+  reading order), placed back by named slots. This package prints that document as served, so a page on 2.1.6 reads
+  "Reviewed by" the reviewer and the credential, then the memo, then the certificate ID, even with scripts, styles and
+  templates removed. The look changes only where the new document changes it: the role joins the name line
+  ("Written by", "Reviewed by"), the certificate ID follows the certified date, the memo heading is a real heading with
+  the same look, and the memo card gains a foot line ("Reviewed and certified by CertREV · date · Certificate · Verify").
+  The floating pill does not change.
+- **When it shows.** CertREV decides which document a placement is served. Until it serves the AI-readable one, a
+  2.1.6 page prints exactly what 2.1.5 prints.
+- **Tests on both Reacts.** `ai-readable-gate.test.tsx`: the block prints the document verbatim, and the page passes
+  the AI-readability gate for each layout, a split banner and the seed. Today's template-only document fails the gate
+  on the same page. `ai-readable-hydrate.test.tsx`: the server's card hydrates with no read and no recoverable error,
+  and a client mount attaches every root, with the words still the host's slotted children. `shared-read-age-limit.test.tsx`
+  runs the B1 double-rendered page and 50 cold bot requests on the AI-readable document, and every response prints both
+  cards and passes the gate. All of these run on React 18 and React 19.3.1. The fixtures are in
+  `__fixtures__/contract-v1-ai-readable/`.
+
 ## 2.1.5 · 2026-12-16
 
 **A server render never hangs on a read whose request has ended.** A drop-in on 2.1.4 (which was not published): same

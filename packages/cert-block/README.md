@@ -354,6 +354,12 @@ moves it into place; the card (its parts, dialogs and seed) is larger than that,
 React 19 page sees no card unless the host passes a larger `progressiveChunkSize` (for example `1_000_000`) to
 `renderToReadableStream`. React 18 inlines it. Readers with JavaScript and crawlers that run it see the card either way.
 
+**Readers that drop templates (2.1.6).** AI fetchers and text extractors parse a page without running it and drop every
+`<template>`, a declarative shadow root's included. On CertREV's AI-readable card document, the shadow root holds only
+styles and boxes. Every word and link is a light-DOM child of its `<certrev-card>` host, in reading order, placed by a
+named slot. Such a reader then reads "Reviewed by" the reviewer and the credential, the memo and the certificate ID.
+The block prints the document as served, so nothing changes on your side: CertREV serves the shape it signs.
+
 **Every fallback is reported**, never silent: in the browser,
 
 ```ts
@@ -1026,6 +1032,9 @@ alongside each modal module. The load-bearing ones:
   prints the preview's head byte for byte and each host's shadow tree byte for byte but the certificate id.
   **`contract-wire.test.tsx`**: a Builder Delivery 200 exactly as the portal's route answered it.
   **`break-it-regressions*.test.tsx`**: the pre-release break-it findings, each failing on the code before its fix.
+  **`ai-readable-gate.test.tsx`** + **`ai-readable-hydrate.test.tsx`** (2.1.6, React 18 and 19): the AI-readable card
+  document (`__fixtures__/contract-v1-ai-readable/`) prints verbatim, passes the AI-readability gate (scripts, styles and
+  templates removed) on every layout, and hydrates with no read; today's template-only document fails the gate.
 - **`e2e/`** (`pnpm test:replica`, Playwright 1.59.1 Chromium, not part of `pnpm test`): a Hydrogen-shaped Builder replica
   (streamed SSR under a strict CSP with exactly the four sources above, document hydration, an in-app navigation, and
   CertREV's hosted runtime as built, `e2e/replica/card-runtime.*.js.txt`) at 1280 and 393 px: every part's shadow tree
@@ -1040,7 +1049,7 @@ published at `@certrev/cert-block/fixtures`).
 
 ## Version
 
-`2.1.5`: see [CHANGELOG.md](./CHANGELOG.md) for the release history and the semver contract
+`2.1.6`: see [CHANGELOG.md](./CHANGELOG.md) for the release history and the semver contract
 (patch/minor never change the rendered cert output or break a compiling integration). Publishes
 **publicly** to npm as `@certrev/cert-block` (`publishConfig.access: public`) via GitHub Actions
 trusted publishing (OIDC); the internal `@certrev` GitHub-Packages channel mirrors it.
