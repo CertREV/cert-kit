@@ -1,6 +1,6 @@
 {
 	"name": "@certrev/cert-block",
-	"version": "2.1.4",
+	"version": "2.1.5",
 	"description": "Headless render edge for the CertREV CertDeliveryEnvelope: SSR-safe React cert components, a framework-agnostic <certrev-badge> Web Component, a schema.org JSON-LD projector, and a fail-closed verify layer over the shared VerdictKernel.",
 	"repository": {
 		"type": "git",
@@ -73,7 +73,7 @@
 		"build:modal-bundle": "pnpm dlx esbuild@0.27.7 src/modal/certrev-cert.entry.ts --bundle --minify --target=es2020 --format=iife --legal-comments=none --tsconfig-raw='{\"compilerOptions\":{\"target\":\"ES2017\",\"module\":\"esnext\",\"strict\":true}}' --banner:js='/* biome-ignore-all format: generated cert-badge bundle, see @certrev/cert-block src/modal/ */ /* biome-ignore-all lint: generated cert-badge bundle, see @certrev/cert-block src/modal/ */' --outfile=dist/modal/certrev-cert.js",
 		"refresh:reader": "node scripts/refresh-reader.mjs",
 		"typecheck": "tsc --noEmit && tsc -p tsconfig.e2e.json",
-		"test": "vitest run",
+		"test": "vitest run && vitest run --config vitest.react19.config.ts",
 		"test:replica": "vitest run --config vitest.e2e.config.ts"
 	},
 	"dependencies": {
