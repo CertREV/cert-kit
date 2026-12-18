@@ -23,6 +23,8 @@ import {
 	CARD_SHARED_READ_MAX_AGE_MS,
 	setCardDeliveryRuntimeForTests,
 } from '../delivery-runtime.js'
+import { aiReadableFixture, MASKED_FACTS, readableFacts } from './ai-readable-shapes.js'
+import { contractBody } from './contract-v1-shapes.js'
 import { deliveryBody, ENTRY_ID, type FixtureIssuer, json, MARKER, makeIssuer } from './delivery-harness.js'
 import { OPTIONS_ONLY_SHAPES } from './options-only-shapes.js'
 
@@ -49,6 +51,8 @@ let fetches = 0
 let answers: Array<number | 'never'> = []
 /** The context in force: timers and fetches started under it die with it. */
 let current: Context | null = null
+/** 2.1.6: what a fetch that answers answers with (the 1.3.1 envelope by default; a contract-1 document below). */
+let served: (() => unknown) | null = null
 
 const card = (o: Partial<CertReviewCardProps> = {}) => (
 	<CertReviewCard
@@ -72,6 +76,9 @@ function GateOpen({ gate, children }: { gate: Gate; children: React.ReactNode })
 	if (!gate.done) throw gate.p
 	return <>{children}</>
 }
+
+/** 2.1.6: the last bot response's whole page. */
+let lastHtml = ''
 
 interface Outcome {
 	readonly hung: boolean
@@ -114,6 +121,7 @@ async function botRequest(opts: { doubleRender?: boolean; endAfterMs?: number } 
 		)
 		await stream.allReady
 		const html = await new Response(stream).text()
+		lastHtml = html
 		return { painted: html.split(PAINTED).length - 1, skipped: html.split('data-certrev-skipped=').length - 1 }
 	}
 	const limit = opts.endAfterMs ?? HUNG_MS
@@ -158,7 +166,7 @@ beforeEach(() => {
 		await new Promise<void>((resolve) => realSetTimeout(resolve, answer))
 		if (ctx && !ctx.alive) return new Promise<Response>(() => {})
 		current = ctx
-		return json(deliveryBody(issuer.envelope()))
+		return json(served ? served() : deliveryBody(issuer.envelope()))
 	}) as typeof fetch
 	restore = setCardDeliveryRuntimeForTests({
 		resolveKid: issuer.resolveKid,
@@ -170,6 +178,7 @@ beforeEach(() => {
 })
 
 afterEach(() => {
+	served = null
 	restore()
 	warn.mockRestore()
 	consoleError.mockRestore()
@@ -242,4 +251,52 @@ describe(`a shared server read has an age limit (React ${React.version})`, () =>
 		expect(b.painted).toBe(0)
 		expect(b.ms).toBeLessThan(CARD_SHARED_READ_MAX_AGE_MS - 1_000 + CARD_SERVER_WAIT_MS + 500)
 	}, 20_000)
+})
+
+/**
+ * 2.1.6: the same bot requests on a placement CertREV serves the AI-readable card document (a sidebar design, printed
+ * by both of the page's blocks, as a headless storefront places its desktop and its stacked card). Every response that
+ * returns must print both cards and pass the AI-readability gate: "Reviewed by" the reviewer and the credential, the
+ * memo, the certificate ID, in order, with scripts, styles and templates removed.
+ */
+describe(`the AI-readable card document under bot requests (React ${React.version})`, () => {
+	const cardsIn = (html: string) => html.split('data-certrev-face="card"').length - 1
+	const gate = (html: string) => readableFacts(html, MASKED_FACTS)
+
+	beforeEach(() => {
+		const fixture = aiReadableFixture('ai-readable', 'sidebar')
+		served = () => contractBody(issuer, fixture)
+	})
+
+	it('B1 on the double-rendered page: no request hangs, and every response prints both cards and passes the gate', async () => {
+		answers = [300]
+		const log: string[] = []
+		for (const at of [0, 5_000, 12_000, 45_000, 70_000, 75_000, 1_200_000]) {
+			offset = at
+			const r = await botRequest({ doubleRender: true })
+			const facts = gate(lastHtml)
+			log.push(
+				`+${at / 1000} s: ${r.hung ? 'HUNG' : `cards=${cardsIn(lastHtml)} skipped=${r.skipped} gate=${facts.ok}`} in ${r.ms} ms`,
+			)
+			expect(r.hung, log.join('\n')).toBe(false)
+			expect(r.skipped).toBe(0)
+			expect(cardsIn(lastHtml)).toBeGreaterThanOrEqual(2)
+			expect(facts.ok, facts.text).toBe(true)
+			expect(r.ms).toBeLessThan(CARD_SERVER_WAIT_MS + 500)
+		}
+	}, 60_000)
+
+	it('50 cold bot requests in a row: 50 print both cards and pass the gate', async () => {
+		let passed = 0
+		for (let i = 0; i < 50; i++) {
+			// Two hours apart: past the last-good window, so each request reads cold.
+			offset = i * 7_200_000
+			const r = await botRequest()
+			expect(r.hung).toBe(false)
+			expect(r.skipped).toBe(0)
+			expect(cardsIn(lastHtml)).toBeGreaterThanOrEqual(2)
+			if (gate(lastHtml).ok) passed++
+		}
+		expect(passed).toBe(50)
+	}, 120_000)
 })
